@@ -23,7 +23,7 @@ Then say in one line which requirement ids the work implements.
 | -------------------------------- | --------------------------------------------------------------- |
 | Anything at all                  | `docs/SPEC.md` (the rules), `docs/INTERFACES.md` (the shapes)   |
 | A feature (after Phase 5)        | `docs/features/NN-*.md` — the 8 steps, spec to deploy           |
-| A screen or component            | Step 1 of its feature file — do not invent layout               |
+| A screen or component            | Step 1 of its feature file and its prototype screens (`docs/PROTOTYPE.md`) — do not invent layout |
 | A specific build step            | The feature file, or `docs/phases/phase-NN-*.md` for foundation and infra |
 | Why something is the way it is   | `docs/SPEC.md` §3 (the six decisions), then `docs/adr/`         |
 | Scope, or "should we add X"      | `docs/SPEC.md` §2 — the non-goals, then `docs/BACKLOG.md`       |
@@ -201,7 +201,7 @@ Staging (`git add`) is fine. Everything read-only — `status`, `diff`, `log` �
 ```
 docs/
   SPEC.md           what this is, non-goals, the six decisions,
-                    and the numbered rules: BR-1..8, FR-1..12, NFR-1..9
+                    and the numbered rules: BR-1..8, FR-1..14, NFR-1..9
   INTERFACES.md     types, API contract, error codes, layer contracts
   SEAMS.md          six small decisions that keep future options open (S1..S6)
   BACKLOG.md        parked ideas — do not open before release v0.1.0
@@ -210,6 +210,7 @@ docs/
                     NN-*.md   = one file per feature, written when you reach it
                     Order: 01 accounts, 02 record money, 03 list — all with one fixed
                     dev user — then 04 login (first pass). Hardening is Feature 13
+  PROTOTYPE.md      the target screens for each feature, with links to the prototype
   LEARNING-LOG.md   the learner's own notes, 3–5 lines per phase or feature.
                     Never write it for them
   adr/              decisions that would otherwise get re-argued (0001..0004)

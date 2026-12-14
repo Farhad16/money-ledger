@@ -44,6 +44,7 @@ Getting this right is the reason the project exists.
 | [`docs/BACKLOG.md`](./docs/BACKLOG.md)       | Parked ideas — not to be opened before release v0.1.0               |
 | [`docs/phases/`](./docs/phases/)             | Foundation (00–05), then quality, production and infra (10–24)      |
 | [`docs/features/`](./docs/features/)         | After Phase 5: one feature at a time, UI spec to deploy, in 8 steps |
+| [`docs/PROTOTYPE.md`](./docs/PROTOTYPE.md)   | The target screens for each feature, linked to the prototype        |
 | [`docs/archive/`](./docs/archive/)           | Old Phases 6–9: source material for features, not a build path      |
 
 ## Status

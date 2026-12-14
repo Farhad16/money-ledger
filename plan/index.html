@@ -1931,7 +1931,7 @@
           "title": "Feature 01 — Accounts and balances",
           "dur": "written when you reach it",
           "weeks": "",
-          "lede": "The first feature: list accounts, add one, see balances — for one fixed dev user, no login yet. It also sets up what every later feature reuses: validation, the error shape, tests against real PostgreSQL, translations, the API client and OpenAPI docs at <code>/docs</code>. Written in full when you finish Phase 5.",
+          "lede": "The first feature: list accounts, add one, see balances — for one fixed dev user, no login yet. It also sets up what every later feature reuses: validation, the error shape, tests against real PostgreSQL, translations, the API client and OpenAPI docs at <code>/docs</code>. Written in full when you finish Phase 5. Target screens: <a href=\"https://claude.ai/artifact/BdQYjPBnFTGcwKQdox7g9Y#artboard-Main\" target=\"_blank\" rel=\"noopener\">phone</a> · <a href=\"https://claude.ai/artifact/BdQYjPBnFTGcwKQdox7g9Y#artboard-DesktopAccounts\" target=\"_blank\" rel=\"noopener\">desktop</a> (list in <code>docs/PROTOTYPE.md</code>).",
           "done": "You add a bKash account on your phone and see its balance, and the four route tests pass (the 401 test waits for Feature 04).",
           "tech": [],
           "steps": [
@@ -1962,7 +1962,7 @@
           "title": "Feature 02 — Record money and quick-add",
           "dur": "written when you reach it",
           "weeks": "",
-          "lede": "Post an expense, income or transfer as one balanced transaction, plus quick-add for cash. Written in full when you finish Feature 01.",
+          "lede": "Post an expense, income or transfer as one balanced transaction, plus quick-add for cash. Written in full when you finish Feature 01. Target screens: <a href=\"https://claude.ai/artifact/BdQYjPBnFTGcwKQdox7g9Y#artboard-Record\" target=\"_blank\" rel=\"noopener\">phone</a> · <a href=\"https://claude.ai/artifact/BdQYjPBnFTGcwKQdox7g9Y#artboard-DesktopRecord\" target=\"_blank\" rel=\"noopener\">desktop</a> (list in <code>docs/PROTOTYPE.md</code>).",
           "done": "You record lunch from your phone in under five seconds and both balances move.",
           "tech": []
         },
@@ -1973,7 +1973,7 @@
           "title": "Feature 03 — Transaction list, edit, reverse",
           "dur": "written when you reach it",
           "weeks": "",
-          "lede": "List and filter transactions, edit labels, reverse mistakes. Includes your first <code>EXPLAIN ANALYZE</code> on the list query. Written in full when you finish Feature 02.",
+          "lede": "List and filter transactions, edit labels, reverse mistakes. Includes your first <code>EXPLAIN ANALYZE</code> on the list query. Written in full when you finish Feature 02. Target screens: <a href=\"https://claude.ai/artifact/BdQYjPBnFTGcwKQdox7g9Y#artboard-Transactions\" target=\"_blank\" rel=\"noopener\">phone</a> · <a href=\"https://claude.ai/artifact/BdQYjPBnFTGcwKQdox7g9Y#artboard-DesktopTransactions\" target=\"_blank\" rel=\"noopener\">desktop</a> (list in <code>docs/PROTOTYPE.md</code>).",
           "done": "You find last week's transactions, fix a description, and reverse a wrong entry.",
           "tech": []
         },
@@ -1984,7 +1984,7 @@
           "title": "Feature 04 — Register, log in, log out",
           "dur": "6–8 evenings",
           "weeks": "after Feature 03",
-          "lede": "Login, first pass. Every route from Features 01–03 moves from the fixed dev user to a real login. Full detail: <code>docs/features/04-login.md</code>.",
+          "lede": "Login, first pass. Every route from Features 01–03 moves from the fixed dev user to a real login. Full detail: <code>docs/features/04-login.md</code>. Target screens: <a href=\"https://claude.ai/artifact/BdQYjPBnFTGcwKQdox7g9Y#artboard-Login\" target=\"_blank\" rel=\"noopener\">phone</a> · <a href=\"https://claude.ai/artifact/BdQYjPBnFTGcwKQdox7g9Y#artboard-DesktopAuth\" target=\"_blank\" rel=\"noopener\">desktop</a> (list in <code>docs/PROTOTYPE.md</code>).",
           "done": "You register on your phone, stay logged in after a reload, log out from the menu, a protected page sends you to log in, and the <code>devUser</code> middleware is gone.",
           "tech": [
             "argon2id",

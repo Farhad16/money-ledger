@@ -27,8 +27,9 @@ Writing all of them now would be planning instead of building.
 | 04b | Password reset and email verification (Mailpit locally, Resend free plan) | FR-7.6, FR-7.7 | — | to write |
 | —  | **Release v0.1.0:** deploy, tag it, start `CHANGELOG.md`, then use it with real money for two weeks | | | |
 | 05 | Categories, sub-categories, rules | FR-5.1, 5.2, 5.4, 5.5 | 6.9 | to write |
-| 06 | Budgets — shipped behind a feature flag (a small `feature_flag` table) | FR-5.3, 5.6, 5.7 | 9.4 (part) | to write |
-| 07 | Reports and dashboard | FR-4.1–4.6, BR-5 | all of 9 | to write |
+| 06 | Monthly plan and allocations: default plan, monthly copy, month-start check, every taka assigned, carry-forward, moves between lines, notes. Shipped behind a feature flag (a small `feature_flag` table) | FR-13.1–13.13 (covers FR-5.3, 5.6, 5.7) | 9.4 (part) | to write |
+| 07 | Dashboard (becomes the first screen) and reports, with charts: net worth over time, category vs last month, allocation progress | FR-13.14, FR-4.1–4.6, BR-5 | all of 9 | to write |
+| 07b | Loans and money lent: borrowed, bank loan, EMI, lent; pay or receive, principal and interest | FR-14.1–14.6 | — | to write |
 | 08 | Count your cash | FR-6.1–6.4 | 17.3 | to write |
 | 09 | Settings and your data: language, export, delete | FR-7.4, 7.5, FR-10.1 | 20.10 (part) | to write |
 | 09b | Receipt photos: upload with signed URLs (MinIO locally, Cloudflare R2 free plan) | BACKLOG B7 | — | to write |
@@ -79,7 +80,7 @@ Every feature file has the same eight steps, in this order. Step ids look like `
 
 | Step | You produce | What you learn |
 | ---- | ----------- | -------------- |
-| **1. Spec and UI** | For each screen: route, purpose, wireframe, fields and their rules, every state (idle, submitting, each error, success, offline), translation keys, accessibility notes. Plus the user flow across screens | Thinking in states and edge cases *before* code. A screen has 5–8 states, not one |
+| **1. Spec and UI** | Start from the feature's prototype screens (`docs/PROTOTYPE.md`). For each screen: route, purpose, wireframe, fields and their rules, every state (idle, submitting, each error, success, offline), translation keys, accessibility notes. Plus the user flow across screens | Thinking in states and edge cases *before* code. A screen has 5–8 states, not one |
 | **2. Contract** | Zod schemas and TypeScript types in `packages/shared`, the endpoint table, the error codes each endpoint can return, and the OpenAPI entries generated from those schemas | Designing an API from the screen's needs. One shape used by both sides |
 | **3. Database** | The migration, its constraints and indexes, and why each exists | Modelling data; letting the database refuse bad data |
 | **4. Backend** | Repository → service → route, in that order, plus the four tests per route | Layering, transactions, security, testing against a real database |
@@ -126,6 +127,7 @@ in step 2.6.
 A feature is done when every box is ticked. Not before.
 
 - [ ] Every screen state in step 1 can be reached and looks right, in English **and** Bangla
+- [ ] The real screens do what the feature's prototype screens show (`docs/PROTOTYPE.md`), or the difference is written there
 - [ ] Every requirement id in the feature's header has a test named after it
 - [ ] Every route has its four tests: works · bad input 400 · no login 401 · another user's row 404 (the 401 test starts at Feature 04)
 - [ ] The end-to-end test passes locally and in CI

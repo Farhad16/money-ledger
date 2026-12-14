@@ -151,7 +151,7 @@ user. "Not yours" and "not there" must be indistinguishable.
 | FR-4.1 | Daily: spent today by category, cash vs digital, month-to-date pace.                                                                           | Figures match the day's entries in the user's timezone                |
 | FR-4.2 | Weekly: spend vs the four-week average, change per category, income, days with no entries.                                                     | Week runs Saturday to Friday                                          |
 | FR-4.3 | Monthly: income by source, expenses by category vs last month, net saved, savings rate, net worth change, budget vs actual, unaccounted total. | `income − expense` equals the net worth change for the period         |
-| FR-4.4 | The month follows the user's budget cycle start day, not always the 1st.                                                                       | With start day 7, a purchase on the 3rd belongs to the previous cycle |
+| FR-4.4 | A month is the calendar month, the 1st to the last day, in the user's timezone. | A purchase at 11:58 pm on 31 December in Dhaka belongs to December |
 | FR-4.5 | Transfers are excluded from every spending figure.                                                                                             | A ৳3,000 withdrawal adds ৳0 to spending, proven by a test             |
 | FR-4.6 | Three charts only: net worth over time, category vs last month, budget progress.                                                               | Each reads correctly in light and dark                                |
 | FR-4.7 | Income history per source, month by month. Salary increments show here — there is no separate salary table.                                  | A raise from ৳80,000 to ৳90,000 shows as a step in the Salary line    |
@@ -168,6 +168,9 @@ user. "Not yours" and "not there" must be indistinguishable.
 | FR-5.5 | A category can have sub-categories, one level deep. A parent's total includes its children. | Food = Groceries + Eating out, in every report |
 | FR-5.6 | A budget can be monthly or yearly.                                       | A yearly ৳40,000 Eid budget is compared against the plan year, not one month |
 | FR-5.7 | A monthly budget can carry unspent money into the next month. The carried amount is computed, never stored (D2, D6). | ৳500 left in March makes April's available ৳500 higher |
+
+> FR-5.3, FR-5.6 and FR-5.7 are now delivered by the monthly plan (FR-13): a budget is an
+> allocation line of kind *spend*.
 
 ### FR-6 Cash truth
 
@@ -239,6 +242,39 @@ user. "Not yours" and "not there" must be indistinguishable.
 | FR-12.2 | A due entry is shown for confirmation. It is **never posted automatically.**                           | Nothing reaches the ledger until you confirm                          |
 | FR-12.3 | Confirm posts a normal transaction (amount can be changed first). Skip moves the schedule on.          | Confirming twice for the same due date creates one transaction        |
 | FR-12.4 | A series found by recurring detection (step 17.5) can become a schedule with one tap.                  | The new schedule copies the detected amount and gap                   |
+
+### FR-13 Monthly plan and allocations
+
+Every taka of income is given a job. A plan stores targets only (D6): what a line
+*holds* is always computed from the ledger and the plan, never stored.
+
+| Id       | Requirement | Passes when |
+| -------- | ----------- | ----------- |
+| FR-13.1  | A plan has **income lines** and **allocation lines**, in groups the user names. Any line can be added, renamed, re-amounted, moved to another group or archived. Names can be in any language. | A new line "বুয়া ৳2,000" appears in its group; an archived line keeps its history |
+| FR-13.2  | An allocation line has a kind: **spend** (paid by expense categories), **fund** (builds up over months), **loan payment** (pays a loan, FR-14) or **saving** (moves money to an investment or savings account). | Filling a fund, paying a loan or saving adds ৳0 to spending (BR-5) |
+| FR-13.3  | There is one **default plan**. Each month gets its own copy at its start. An edit applies to this month only, or to this month and the default. | Changing rent in March for "this month only" leaves April's rent unchanged |
+| FR-13.4  | On the first open of a new month the app asks: **keep last month's plan**, **use the default**, or **edit**. Nothing changes until the user chooses. | Opening the app on 1 January shows the choice before the dashboard |
+| FR-13.5  | **Every taka is assigned.** The plan shows expected income minus allocations as "unassigned". A month's plan is complete only at ৳0 unassigned. | Income ৳95,000, allocated ৳93,100: the plan shows "৳1,900 unassigned" and is marked incomplete |
+| FR-13.6  | Income lines have **expected** and **received** amounts. The difference is shown, so the plan can be adjusted. | Expected ৳5,000 freelance, received ৳0: the plan shows "৳5,000 not received yet" |
+| FR-13.7  | Every expense is drawn from one allocation line: by default the line its category belongs to, or any other line the user picks. | Food paid "from the buffer" lowers the buffer, not Food |
+| FR-13.8  | A line's **available** = carried in + allocated this month − used this month. Whatever is left **carries forward** to the next month, every month. Computed, never stored (D6). | Food ৳10,000, used ৳8,000: January's Food starts with ৳2,000 carried in |
+| FR-13.9  | A line can go below zero. The overspend is never hidden: it carries forward as a minus. The month-start check (FR-13.4) lists every negative line and offers to cover it from another line or from the new month's allocation. | Food −৳1,000 in December shows in the January check with "cover from…" |
+| FR-13.10 | Money can be **moved between lines** at any time. A move is a plan change with a date, an amount and a note, never a transaction. | Moving ৳1,000 from the buffer to Health changes both lines' available, and no balance |
+| FR-13.11 | Each line has a **note** per month. Last month's notes show in the month-start check. | "Paid ৳1,000 of food by credit card" written in December shows on 1 January |
+| FR-13.12 | Funds are tracked without separate accounts. The dashboard shows the total held by all lines against the money in accounts; the rest is "money not in any line". Pots (FR-11.1) stay optional, for money kept physically apart. | All money in one bank account, yet Travel shows ৳20,000 and Emergency ৳72,000 |
+| FR-13.13 | A month that has ended is **read-only**. Only its notes can still be edited. | December's allocations cannot be changed in January |
+| FR-13.14 | The **dashboard** is the first screen: total money; unassigned; every line's allocated, used and available, by group; spent this week, month and year; lines at 90% or more and lines below zero marked. | Opening the app shows the dashboard, with Food at 91% in red |
+
+### FR-14 Loans and money lent
+
+| Id      | Requirement | Passes when |
+| ------- | ----------- | ----------- |
+| FR-14.1 | Record money **you owe**: borrowed from a person, a bank loan, an EMI, or other. Name, lender, amount, start date; optional interest rate, EMI amount, due day and end date. Each is a liability account. | A ৳3,00,000 bank loan shows as ৳3,00,000 owed and lowers net worth |
+| FR-14.2 | Record money **you lent**: person, amount, date, expected return date. Each is an asset account. | Lending ৳8,000 moves it from Bank to "Lent to colleague"; net worth is unchanged |
+| FR-14.3 | **Pay** a loan or **receive** money back from any account. A payment can be split into principal and interest: principal lowers the loan, only interest counts as spending (BR-5). | A ৳10,000 EMI with ৳2,600 interest adds ৳2,600 to spending |
+| FR-14.4 | Each loan shows the original amount, paid so far, remaining, next due date, every payment, and the payoff month at the current EMI. | 14 of 36 EMIs paid shows "22 left · paid off in October 2028" |
+| FR-14.5 | An EMI creates a schedule entry (FR-12): due dates are reminders, confirmed by the user, never posted automatically. | On 5 January the EMI waits for confirmation |
+| FR-14.6 | A loan payment can be an allocation line (FR-13.2, kind *loan payment*). | Paying the EMI uses up the "ঋণ শোধ" line |
 
 ---
 

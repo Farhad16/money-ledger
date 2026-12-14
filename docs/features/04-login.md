@@ -25,6 +25,8 @@ error message. You meet all of them here, once, with a table of fixes.
 **Done when:** you register on your phone, reload and are still logged in, log out from
 the menu, a protected page sends you back to log in, and the `devUser` middleware is gone.
 
+**Prototype:** the target screens are listed in `docs/PROTOTYPE.md` under F04.
+
 **Implements:** FR-1.1, FR-7.1, FR-7.2, FR-7.3, BR-7. Also NFR-2 (no token in logs) and
 seam S6 (every string through `t()`).
 
