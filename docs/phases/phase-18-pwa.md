@@ -39,32 +39,20 @@ React Native         free       a full UI rewrite for nothing
 
 ---
 
-## 18.2 Move the money domain into packages/shared
+## 18.2 Run the money domain in the browser
 
 **Why:** Offline means the phone must check a transaction balances before the server ever sees it. The same rules have to run in both places.
 
-**Learn this:** This is the payoff for keeping `domain/` free of Express, Kysely and every framework back in Phase 5. It moves as-is — no rewrite, no duplication, and there is still exactly one definition of BR-1.
-
-```bash
-git mv apps/api/src/domain packages/shared/src/domain
-# then update imports in apps/api, and export from packages/shared/src/index.ts
-```
-
-**File:** `packages/shared/src/index.ts`
+**Learn this:** This is the payoff for putting `domain/` in `packages/shared` back in Phase 5, free of Express, Kysely and every Node API. Nothing moves — the web app imports it as-is, and there is still exactly one definition of BR-1.
 
 ```ts
-export * from "./domain/money.js";
-export * from "./domain/ledger.js";
-export * from "./domain/balance.js";
-export * from "./domain/accounts.js";
-export * from "./schemas.js";
-
-// the web app can now do this, with no network:
+// the web app can do this, with no network:
+import { buildTransaction, balanceOf } from "@ledger/shared";
 //   buildTransaction({ legs })   -> throws before anything is queued
 //   balanceOf(accountId, localEntries)
 ```
 
-**Check it works:** The domain tests still pass, and the web app can import `buildTransaction` and use it
+**Check it works:** `grep -rn "from \"node:\|from \"kysely\|from \"express" packages/shared/src/domain` finds nothing, and the web app can import `buildTransaction` and use it
 
 ---
 
@@ -78,7 +66,7 @@ export * from "./schemas.js";
 
 ```ts
 export const createTransactionSchema = z.object({
-  id: z.uuid().optional(),      // client supplies it when offline
+  id: z.uuid().optional(), // client supplies it when offline
   occurredAt: z.iso.datetime(),
   // ... the rest unchanged
 });
@@ -88,11 +76,9 @@ export const createTransactionSchema = z.object({
 
 ```ts
 // an id the server has already seen is not an error: return what exists
-const existing = input.id
-  ? await txRepo.byId(userId, input.id)
-  : undefined;
+const existing = input.id ? await txRepo.byId(userId, input.id) : undefined;
 
-if (existing) return existing;   // idempotent create, safe to retry forever
+if (existing) return existing; // idempotent create, safe to retry forever
 ```
 
 **Check it works:** Posting the same body with the same id twice returns the same transaction and creates one row
@@ -132,7 +118,7 @@ VitePWA({
       { name: "Quick add", url: "/add", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
     ],
   },
-})
+});
 ```
 
 **Check it works:** Chrome DevTools → Application → Manifest shows no errors, and Chrome offers to install the app
@@ -228,7 +214,7 @@ export const local = new LocalDb();
 ```ts
 export async function postTransaction(input: CreateTransaction) {
   // 1. validate with the SAME domain code the server uses (18.2)
-  buildTransaction(toLegs(input));       // throws here if it does not balance
+  buildTransaction(toLegs(input)); // throws here if it does not balance
 
   const id = input.id ?? uuidv7();
   const record = { ...input, id, syncState: "pending" as const };
@@ -288,7 +274,7 @@ export async function sync() {
         }
         // network or server problem: leave it queued, try again later
         await local.outbox.update(item.id, { attempts: item.attempts + 1 });
-        break;                      // preserve order: do not skip ahead
+        break; // preserve order: do not skip ahead
       }
     }
   } finally {
@@ -348,8 +334,8 @@ const { needRefresh, updateServiceWorker } = useRegisterSW();
 async function safeUpdate() {
   const waiting = await local.outbox.count();
   if (waiting > 0) {
-    await sync();                                 // send everything first
-    if (await local.outbox.count() > 0) return;   // still stuck: do not reload
+    await sync(); // send everything first
+    if ((await local.outbox.count()) > 0) return; // still stuck: do not reload
   }
   updateServiceWorker(true);
 }
@@ -374,18 +360,21 @@ async function safeUpdate() {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-button, [role="button"], a {
-  min-height: 44px;           /* thumb-sized, per Apple's guidance */
+button,
+[role="button"],
+a {
+  min-height: 44px; /* thumb-sized, per Apple's guidance */
   touch-action: manipulation; /* kills the 300ms double-tap delay */
 }
 
 body {
-  overscroll-behavior-y: contain;   /* no rubber-band bounce */
-  -webkit-user-select: none;        /* long-press should not select text */
+  overscroll-behavior-y: contain; /* no rubber-band bounce */
+  -webkit-user-select: none; /* long-press should not select text */
 }
 
-input[type="text"], input[type="number"] {
-  font-size: 16px;   /* anything smaller makes iOS zoom in on focus */
+input[type="text"],
+input[type="number"] {
+  font-size: 16px; /* anything smaller makes iOS zoom in on focus */
   -webkit-user-select: text;
 }
 ```
@@ -394,8 +383,8 @@ input[type="text"], input[type="number"] {
 
 ```tsx
 <input
-  inputMode="decimal"     // numeric keypad, with a decimal point
-  enterKeyHint="done"     // the return key says "done", not "go"
+  inputMode="decimal" // numeric keypad, with a decimal point
+  enterKeyHint="done" // the return key says "done", not "go"
   autoComplete="off"
 />
 ```
@@ -418,7 +407,7 @@ const installed = window.matchMedia("(display-mode: standalone)").matches;
 // Android and desktop: a real button
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
-  setDeferred(e);          // show your own "Install" button, call e.prompt() on click
+  setDeferred(e); // show your own "Install" button, call e.prompt() on click
 });
 
 // iOS: no event exists. Show this instead.

@@ -1,5 +1,10 @@
 # Phase 9 — Reports
 
+> **Being replaced by feature files.** After the foundation (Phases 0–5) the app is built
+> one feature at a time — see [`docs/features/README.md`](../features/README.md), which
+> lists which feature takes over which step here. Steps already moved: none yet (→ Features 06, 07).
+> Steps not yet moved: build from this file until their feature is written.
+
 **Duration:** 5 evenings · **Week 10** · **8 steps**
 
 Turning a pile of ledger entries into daily, weekly and monthly answers. This is where SQL aggregation becomes a real skill, and where one wrong filter would silently ruin everything.
@@ -26,9 +31,13 @@ export async function spendByCategory(userId: string, range: Range) {
     .selectFrom("ledger_entry as e")
     .innerJoin("transaction as t", "t.id", "e.transaction_id")
     .innerJoin("account as a", "a.id", "e.account_id")
-    .select(["a.id as categoryId", "a.name", (eb) => eb.fn.sum<string>("e.amount_minor").as("minor")])
-    .where("t.user_id", "=", userId)          // BR-7
-    .where("a.type", "=", "expense")          // BR-5  <- the important line
+    .select([
+      "a.id as categoryId",
+      "a.name",
+      (eb) => eb.fn.sum<string>("e.amount_minor").as("minor"),
+    ])
+    .where("t.user_id", "=", userId) // BR-7
+    .where("a.type", "=", "expense") // BR-5  <- the important line
     .where("t.status", "=", "posted")
     .where("t.occurred_at", ">=", range.from)
     .where("t.occurred_at", "<", range.to)
@@ -48,7 +57,7 @@ export async function spendByCategory(userId: string, range: Range) {
 
 **Why:** Salary, gifts, refunds and freelance income are different things, and the monthly report needs them separated.
 
-**Learn this:** Income entries are stored negative (money comes *from* the income account). Flip the sign when presenting, so the user sees `+50,000` and not `-50,000`.
+**Learn this:** Income entries are stored negative (money comes _from_ the income account). Flip the sign when presenting, so the user sees `+50,000` and not `-50,000`.
 
 ```ts
 export async function incomeBySource(userId: string, range: Range) {
@@ -58,7 +67,7 @@ export async function incomeBySource(userId: string, range: Range) {
     .groupBy(["a.id", "a.name"])
     .execute();
 
-  return rows.map((r) => ({ ...r, minor: -Number(r.minor) }));   // flip for display
+  return rows.map((r) => ({ ...r, minor: -Number(r.minor) })); // flip for display
 }
 ```
 
@@ -114,7 +123,7 @@ unaccountedMinor      budgets[]
 
 **Learn this:** BR-8. Timestamps are stored in UTC. The user's timezone decides which day a transaction belongs to. A purchase at 11:58pm on 31 January in Dhaka is 5:58pm UTC on the 31st — but naive UTC handling can put it in February.
 
-**File:** `apps/api/src/domain/period.ts`
+**File:** `packages/shared/src/domain/period.ts`
 
 ```ts
 // budgetMonth(new Date("2026-03-03"), 7, "Asia/Dhaka")
@@ -228,9 +237,15 @@ describe("FR-4.5 transfers are not spending", () => {
     expect(totalOf(after)).toBe(totalOf(before));
   });
 
-  it("moving money to savings is not spending either", async () => { /* ... */ });
-  it("paying a credit card bill is not spending either", async () => { /* ... */ });
-  it("but a cash-out fee IS spending", async () => { /* ... */ });
+  it("moving money to savings is not spending either", async () => {
+    /* ... */
+  });
+  it("paying a credit card bill is not spending either", async () => {
+    /* ... */
+  });
+  it("but a cash-out fee IS spending", async () => {
+    /* ... */
+  });
 });
 ```
 
@@ -248,10 +263,10 @@ describe("FR-4.5 transfers are not spending", () => {
 pnpm --filter @ledger/web add recharts
 ```
 
-| Chart | Shows | Why this one |
-| --- | --- | --- |
-| Net worth line | balance over time | The single number that says whether things are improving |
-| Category bar | this month vs last month | Shows *what changed*, not just what was spent |
-| Budget progress | spent vs budget per category | Actionable while the month is still running |
+| Chart           | Shows                        | Why this one                                             |
+| --------------- | ---------------------------- | -------------------------------------------------------- |
+| Net worth line  | balance over time            | The single number that says whether things are improving |
+| Category bar    | this month vs last month     | Shows _what changed_, not just what was spent            |
+| Budget progress | spent vs budget per category | Actionable while the month is still running              |
 
 **Check it works:** Every chart reads correctly in both themes, and each label names a value the chart actually reaches

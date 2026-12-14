@@ -118,7 +118,7 @@ limit: z.coerce.number().int().min(1).max(100).default(20),   // page size
 
 **Why:** A secret in git history stays there forever, even after you delete the line.
 
-**Learn this:** Three places secrets live — `.env` locally (gitignored), GitHub Secrets for CI, and the host's own secret store for production. A committed `.env.example` lists the *names* with fake values, never real ones.
+**Learn this:** Three places secrets live — `.env` locally (gitignored), GitHub Secrets for CI, and the host's own secret store for production. A committed `.env.example` lists the _names_ with fake values, never real ones.
 
 ```bash
 # check your history for anything that leaked:
@@ -155,7 +155,7 @@ updates:
 **File:** `.github/workflows/ci.yml` (add to the check job)
 
 ```yaml
-      - run: pnpm audit --audit-level high
+- run: pnpm audit --audit-level high
 ```
 
 **Check it works:** Dependabot opens its first PR, CI runs on it, and you merge it
@@ -181,7 +181,7 @@ export const logger = pino({
       "*.passwordHash",
       "*.token",
       "*.accessToken",
-      "*.body",              // SMS bodies in Phase 16
+      "*.body", // SMS bodies in Phase 16
     ],
     censor: "[redacted]",
   },
@@ -201,7 +201,7 @@ docker compose logs api | grep -iE "password|bearer |authorization" | head
 
 **Why:** A checklist you actually apply beats a vague feeling that it is probably fine.
 
-**Learn this:** Most of these you have already handled. The point of the exercise is to know *which* ones, and to find the one or two you have not.
+**Learn this:** Most of these you have already handled. The point of the exercise is to know _which_ ones, and to find the one or two you have not.
 
 **File:** `docs/SECURITY.md`
 

@@ -6,21 +6,22 @@ A seam is **only worth paying for when retrofitting would touch many files at on
 Adding a table later is free. Adding an endpoint later is free. Changing how every
 amount in the codebase is represented is not.
 
-There are five. Total cost: **about ninety minutes**, spread across five steps you are
+There are six. Total cost: **about two and a half hours**, spread across six steps you are
 building anyway. Each is already written into its phase file, so building the plan in
 order lands them automatically.
 
 ---
 
-## The five
+## The six
 
-| Id | Seam | Lands in | Cost now | Cost if skipped |
-| --- | --- | --- | --- | --- |
-| **S1** | `Money` carries its currency | step 5.2 | 1 hour | 2–3 days, with silent wrong-math risk live throughout |
-| **S2** | Background work goes through `enqueue()` | step 9.5 | 20 min | A refactor across every job call site |
-| **S3** | Inbound messages have a `source` | step 16.1 | 1 column | A parallel table and a parallel pipeline per channel |
-| **S4** | Report shapes declare their currency | step 9.3 | 10 min | A shared-type change rippling through both sides |
-| **S5** | `settings jsonb` on `users` | step 4.4 | 1 column | A migration every time you add a preference toggle |
+| Id     | Seam                                     | Lands in  | Cost now | Cost if skipped                                       |
+| ------ | ---------------------------------------- | --------- | -------- | ----------------------------------------------------- |
+| **S1** | `Money` carries its currency             | step 5.2  | 1 hour   | 2–3 days, with silent wrong-math risk live throughout |
+| **S2** | Background work goes through `enqueue()` | step 9.5  | 20 min   | A refactor across every job call site                 |
+| **S3** | Inbound messages have a `source`         | step 16.1 | 1 column | A parallel table and a parallel pipeline per channel  |
+| **S4** | Report shapes declare their currency     | step 9.3  | 10 min   | A shared-type change rippling through both sides      |
+| **S5** | `settings jsonb` on `users`              | step 4.4  | 1 column | A migration every time you add a preference toggle    |
+| **S6** | Every UI string goes through `t()`       | step 8.0  | 1 hour   | Touching every component to add Bangla later          |
 
 ---
 
@@ -33,7 +34,7 @@ order lands them automatically.
 ```ts
 export type Minor = number & { readonly __brand: "Minor" };
 
-add(bdtAmount, usdAmount);   // compiles fine. Silently wrong.
+add(bdtAmount, usdAmount); // compiles fine. Silently wrong.
 ```
 
 TypeScript will happily let you add taka to dollars. No error, no crash — just a wrong
@@ -56,7 +57,12 @@ export type Money = {
 };
 
 const DECIMALS: Record<Currency, number> = {
-  BDT: 2, USD: 2, EUR: 2, GBP: 2, INR: 2, JPY: 0,
+  BDT: 2,
+  USD: 2,
+  EUR: 2,
+  GBP: 2,
+  INR: 2,
+  JPY: 0,
 };
 
 export const fromMajor = (amount: number, currency: Currency): Money => ({
@@ -195,8 +201,8 @@ every chart, every table and every test on both sides.
 // packages/shared/src/reports.ts
 
 export type MonthlyReport = {
-  currency: Currency;          // what these numbers are in
-  rateDate: string | null;     // null today. The rate date, once B6 exists
+  currency: Currency; // what these numbers are in
+  rateDate: string | null; // null today. The rate date, once B6 exists
   cycleFrom: string;
   cycleTo: string;
   // ... everything else unchanged
@@ -230,8 +236,9 @@ is otherwise a migration, a type change and a deploy.
 // packages/shared/src/types.ts
 
 export type UserSettings = {
+  locale?: "en" | "bn"; // FR-10.1. Display only, so it belongs here
   defaultAccountId?: string;
-  weekStartDay?: number;          // 6 = Saturday. Bangladesh, not the world
+  weekStartDay?: number; // 6 = Saturday. Bangladesh, not the world
   notifications?: { weeklyEmail?: boolean; budgetAlerts?: boolean };
 };
 ```
@@ -242,8 +249,57 @@ export type UserSettings = {
 `budget_cycle_start_day` and `reporting_currency` affect how money is calculated, so
 they are typed columns with constraints — not buried in JSON.
 
-`settings` is for preferences only: things that change what the user *sees*, never what
-the system *computes*.
+`settings` is for preferences only: things that change what the user _sees_, never what
+the system _computes_.
+
+---
+
+## S6 · Every UI string goes through `t()`
+
+**Lands in:** step 8.0 · **Opens:** FR-10 Bangla and English · **Cost: ~1 hour**
+
+### The problem
+
+A screen written with hard-coded text — `<button>Save</button>` — must be opened and
+edited again to add a second language. By Phase 9 that is every component in the app.
+This is exactly the kind of change a seam is for: cheap on day one, a week of tedious
+edits later.
+
+### The seam
+
+```ts
+// apps/web/src/i18n/index.ts — set up once, before the first real screen
+import i18n from "i18next";
+import { initReactI18next } from "react-i18next";
+import en from "./en.json";
+import bn from "./bn.json";
+
+i18n.use(initReactI18next).init({
+  resources: { en: { translation: en }, bn: { translation: bn } },
+  lng: "en",
+  fallbackLng: "en",
+  interpolation: { escapeValue: false }, // React already escapes
+});
+```
+
+```tsx
+const { t } = useTranslation();
+<button>{t("common.save")}</button>;
+```
+
+`bn.json` can stay a copy of `en.json` until Phase 20. The seam is the `t()` call, not
+the translation.
+
+### The rules
+
+1. **Interface text goes through `t()`. User data never does** (FR-10.5). "Bazar" is the
+   user's category name, not a key.
+2. **Money and dates never go through `t()`.** They go through the one formatter from
+   step 8.11, which takes the locale. `bn-BD` gives ১,০০,০০০.০০৳ with lakh grouping;
+   `en-BD` gives BDT 100,000.00 with western grouping — pick deliberately (checked with
+   Node 22, 2026-12-11).
+3. **The API sends codes, not sentences.** Error `code` values (INTERFACES §2) are
+   translated on the client: ``t(`errors.${code}`)``.
 
 ---
 
@@ -251,16 +307,16 @@ the system *computes*.
 
 Listed so the question does not get re-asked. These are all free to add later.
 
-| Future item | Why no seam |
-| --- | --- |
-| Receipt photos (B7) | New table, new endpoint. Nothing existing changes |
-| Full-text search (B8) | `?q=` exists from step 6.5. Swap the internals, keep the contract |
-| Email and alerts (B5) | Covered by S5 plus two nullable columns |
-| Public API, webhooks (B11) | Purely additive |
-| Realtime (B10) | SSE bolts on beside the existing API |
-| Household accounts (B9) | Already covered — every query goes through a repository taking `userId` first, so it becomes a rename in one layer |
-| Volume (B1) | Already covered — cursor pagination from step 6.5 |
-| Caching (B12) | Should never be built speculatively. Measure first |
+| Future item                | Why no seam                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Receipt photos (B7)        | New table, new endpoint. Nothing existing changes                                                                  |
+| Full-text search (B8)      | `?q=` exists from step 6.5. Swap the internals, keep the contract                                                  |
+| Email and alerts (B5)      | Covered by S5 plus two nullable columns                                                                            |
+| Public API, webhooks (B11) | Purely additive                                                                                                    |
+| Realtime (B10)             | SSE bolts on beside the existing API                                                                               |
+| Household accounts (B9)    | Already covered — every query goes through a repository taking `userId` first, so it becomes a rename in one layer |
+| Volume (B1)                | Already covered — cursor pagination from step 6.5                                                                  |
+| Caching (B12)              | Should never be built speculatively. Measure first                                                                 |
 
 Seven of twelve need nothing. That is the point: you are not carrying architecture for
 features you may never build.

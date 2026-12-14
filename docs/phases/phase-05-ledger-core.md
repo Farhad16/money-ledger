@@ -10,15 +10,27 @@ The most important phase. Pure TypeScript, no HTTP, no framework — just the ru
 
 ---
 
-## 5.1 Set up Vitest in the API
+## 5.1 Set up Vitest in the shared package
 
 **Why:** Same test runner as the frontend. One tool, one config style, less to learn.
 
+**Learn this:** The money domain lives in `packages/shared`, not `apps/api`. The browser
+needs the same rules later (Phase 18 checks a transaction offline), and code in `apps/api`
+can't be imported by the web app. Putting it here from day one means it never moves.
+The rule that makes this work: nothing in `domain/` may import Express, Kysely, or any
+Node API.
+
 ```bash
-pnpm --filter @ledger/api add -D vitest
+pnpm --filter @ledger/shared add -D vitest
 ```
 
-**File:** `apps/api/vitest.config.ts`
+**File:** `packages/shared/package.json` — add to `scripts`
+
+```json
+"test": "vitest run"
+```
+
+**File:** `packages/shared/vitest.config.ts`
 
 ```ts
 import { defineConfig } from "vitest/config";
@@ -32,7 +44,25 @@ export default defineConfig({
 });
 ```
 
-**Check it works:** `pnpm --filter @ledger/api test` runs and reports zero tests
+**File:** `packages/shared/src/index.ts` — export each domain file as you write it
+
+```ts
+export * from "./domain/money.js";
+export * from "./domain/accounts.js";
+export * from "./domain/ledger.js";
+export * from "./domain/balance.js";
+export * from "./domain/period.js";
+```
+
+Add each line when its file exists, or typecheck fails.
+
+**File:** `.github/workflows/ci.yml` — add a last step to the `check` job, so tests run on every pull request from now on
+
+```yaml
+      - run: pnpm test
+```
+
+**Check it works:** `pnpm --filter @ledger/shared test` runs and reports zero tests
 
 **Read:** https://vitest.dev/guide/
 
@@ -42,7 +72,7 @@ export default defineConfig({
 
 **Why:** Every taka in the system passes through here. Write the tests before the code so the rules are decided before the implementation.
 
-**Learn this:** An amount is never just a number — it is a number *plus the currency it is in*. If `Money` were a bare number, `add(taka, dollars)` would compile and silently produce a wrong answer. That is the worst kind of bug in a money system: no error, no crash, just a number that looks right.
+**Learn this:** An amount is never just a number — it is a number _plus the currency it is in_. If `Money` were a bare number, `add(taka, dollars)` would compile and silently produce a wrong answer. That is the worst kind of bug in a money system: no error, no crash, just a number that looks right.
 
 > **Seam S1 — this is the expensive one.** See `docs/SEAMS.md`. Carrying the currency
 > costs about an hour now. Retrofitting it later touches every file that handles an
@@ -50,7 +80,7 @@ export default defineConfig({
 > years — you are not building multi-currency here, you are building a money type that
 > cannot lie to you.
 
-**File:** `apps/api/src/domain/money.test.ts`
+**File:** `packages/shared/src/domain/money.test.ts`
 
 ```ts
 import { describe, it, expect } from "vitest";
@@ -65,8 +95,8 @@ describe("money", () => {
   });
 
   it("uses the right number of decimals per currency", () => {
-    expect(fromMajor(100, "JPY").minor).toBe(100);      // JPY has 0 decimals
-    expect(fromMajor(100, "BDT").minor).toBe(10000);    // BDT has 2
+    expect(fromMajor(100, "JPY").minor).toBe(100); // JPY has 0 decimals
+    expect(fromMajor(100, "BDT").minor).toBe(10000); // BDT has 2
   });
 
   it("never loses a poisha across a round trip", () => {
@@ -92,7 +122,7 @@ describe("money", () => {
 });
 ```
 
-**File:** `apps/api/src/domain/money.ts`
+**File:** `packages/shared/src/domain/money.ts`
 
 ```ts
 export type Currency = "BDT" | "USD" | "EUR" | "GBP" | "INR" | "JPY";
@@ -104,7 +134,12 @@ export type Money = {
 };
 
 const DECIMALS: Record<Currency, number> = {
-  BDT: 2, USD: 2, EUR: 2, GBP: 2, INR: 2, JPY: 0,
+  BDT: 2,
+  USD: 2,
+  EUR: 2,
+  GBP: 2,
+  INR: 2,
+  JPY: 0,
 };
 
 const assertValid = (m: Money): Money => {
@@ -147,31 +182,32 @@ export const format = (m: Money, locale = "en-BD"): string =>
 
 **Learn this:** Assets and liabilities are real balances you carry. Income and expense only accumulate within a period — that is why "spent this month" and "how much I have" are different questions.
 
-**File:** `apps/api/src/domain/accounts.ts`
+**File:** `packages/shared/src/domain/accounts.ts`
 
 ```ts
 export type AccountType = "asset" | "liability" | "income" | "expense" | "equity";
 
 export const DEFAULT_ACCOUNTS: { name: string; type: AccountType; isSavings?: boolean }[] = [
   { name: "Cash in pocket", type: "asset" },
-  { name: "bKash",          type: "asset" },
-  { name: "Nagad",          type: "asset" },
-  { name: "Bank",           type: "asset" },
-  { name: "Savings",        type: "asset", isSavings: true },
-  { name: "Credit card",    type: "liability" },
-  { name: "Salary",         type: "income" },
-  { name: "Gift",           type: "income" },
-  { name: "Food",           type: "expense" },
-  { name: "Transport",      type: "expense" },
-  { name: "Medical",        type: "expense" },
-  { name: "Outing",         type: "expense" },
-  { name: "Shopping",       type: "expense" },
-  { name: "Bills",          type: "expense" },
-  { name: "Unaccounted",    type: "expense" },
+  { name: "bKash", type: "asset" },
+  { name: "Nagad", type: "asset" },
+  { name: "Bank", type: "asset" },
+  { name: "Savings", type: "asset", isSavings: true },
+  { name: "Credit card", type: "liability" },
+  { name: "Salary", type: "income" },
+  { name: "Gift", type: "income" },
+  { name: "Food", type: "expense" },
+  { name: "Transport", type: "expense" },
+  { name: "Medical", type: "expense" },
+  { name: "Outing", type: "expense" },
+  { name: "Shopping", type: "expense" },
+  { name: "Bills", type: "expense" },
+  { name: "Unaccounted", type: "expense" },
 ];
 ```
 
-**Check it works:** The seed script from step 4.9 now uses this list
+**Check it works:** The seed script from step 4.9 now uses this list:
+`import { DEFAULT_ACCOUNTS } from "@ledger/shared"`
 
 ---
 
@@ -181,7 +217,7 @@ export const DEFAULT_ACCOUNTS: { name: string; type: AccountType; isSavings?: bo
 
 **Learn this:** An invariant is a rule that is always true, checked in one place. Withdrawing cash is `Cash +3000, Bank -3000` — a transfer, never an expense. Getting this right is why reports will be correct.
 
-**File:** `apps/api/src/domain/ledger.test.ts`
+**File:** `packages/shared/src/domain/ledger.test.ts`
 
 ```ts
 import { describe, it, expect } from "vitest";
@@ -241,7 +277,7 @@ describe("buildTransaction", () => {
 });
 ```
 
-**File:** `apps/api/src/domain/ledger.ts`
+**File:** `packages/shared/src/domain/ledger.ts`
 
 ```ts
 import { add, format, type Money } from "./money.js";
@@ -283,10 +319,10 @@ export function buildTransaction(input: NewTransaction): NewTransaction {
 
 **Learn this:** Liabilities carry a negative balance, meaning you owe that much. So net worth is one plain sum across assets and liabilities.
 
-**File:** `apps/api/src/domain/balance.ts`
+**File:** `packages/shared/src/domain/balance.ts`
 
 ```ts
-import { add, negate, fromMajor, type Money } from "./money.js";
+import { add, negate, fromMajor, type Currency, type Money } from "./money.js";
 import type { AccountType } from "./accounts.js";
 
 export type Entry = { accountId: string; accountType: AccountType; amount: Money };
@@ -295,7 +331,10 @@ const sum = (entries: Entry[], currency: Currency): Money =>
   entries.length ? add(...entries.map((e) => e.amount)) : fromMajor(0, currency);
 
 export const balanceOf = (accountId: string, entries: Entry[], currency: Currency): Money =>
-  sum(entries.filter((e) => e.accountId === accountId), currency);
+  sum(
+    entries.filter((e) => e.accountId === accountId),
+    currency,
+  );
 
 export const netWorth = (entries: Entry[], currency: Currency): Money =>
   sum(
@@ -305,10 +344,18 @@ export const netWorth = (entries: Entry[], currency: Currency): Money =>
 
 /** BR-5: only entries on expense accounts. Never "money left an account". */
 export const spentIn = (entries: Entry[], currency: Currency): Money =>
-  sum(entries.filter((e) => e.accountType === "expense"), currency);
+  sum(
+    entries.filter((e) => e.accountType === "expense"),
+    currency,
+  );
 
 export const earnedIn = (entries: Entry[], currency: Currency): Money =>
-  negate(sum(entries.filter((e) => e.accountType === "income"), currency));
+  negate(
+    sum(
+      entries.filter((e) => e.accountType === "income"),
+      currency,
+    ),
+  );
 ```
 
 **Check it works:** A test where you withdraw cash proves net worth did **not** change and `spentIn` is zero
@@ -321,7 +368,7 @@ export const earnedIn = (entries: Entry[], currency: Currency): Money =>
 
 **Learn this:** Store every timestamp as UTC (`timestamptz`). Convert to the user's timezone only when deciding which day or month something belongs to.
 
-**File:** `apps/api/src/domain/period.ts`
+**File:** `packages/shared/src/domain/period.ts`
 
 ```ts
 export type Range = { from: Date; to: Date };
@@ -355,40 +402,51 @@ export function weekRange(on: Date, timeZone: string): Range {
 **File:** `apps/api/migrations/002_ledger.ts`
 
 ```ts
-await db.schema.createTable("account")
-  .addColumn("id", "uuid", c => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
-  .addColumn("user_id", "uuid", c => c.notNull().references("users.id").onDelete("cascade"))
-  .addColumn("name", "text", c => c.notNull())
-  .addColumn("type", "text", c => c.notNull())
-  .addColumn("currency", sql`char(3)`, c => c.notNull().defaultTo("BDT"))
-  .addColumn("is_savings", "boolean", c => c.notNull().defaultTo(false))
-  .addColumn("is_archived", "boolean", c => c.notNull().defaultTo(false))
+await db.schema
+  .createTable("account")
+  .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
+  .addColumn("user_id", "uuid", (c) => c.notNull().references("users.id").onDelete("cascade"))
+  .addColumn("name", "text", (c) => c.notNull())
+  .addColumn("type", "text", (c) => c.notNull())
+  .addColumn("currency", sql`char(3)`, (c) => c.notNull().defaultTo("BDT"))
+  .addColumn("is_savings", "boolean", (c) => c.notNull().defaultTo(false))
+  .addColumn("is_archived", "boolean", (c) => c.notNull().defaultTo(false))
   .addUniqueConstraint("account_user_name_uq", ["user_id", "name"])
   .execute();
 
-await db.schema.createTable("transaction")
-  .addColumn("id", "uuid", c => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
-  .addColumn("user_id", "uuid", c => c.notNull().references("users.id").onDelete("cascade"))
-  .addColumn("occurred_at", "timestamptz", c => c.notNull())
-  .addColumn("description", "text", c => c.notNull())
-  .addColumn("kind", "text", c => c.notNull())      // expense | income | transfer | adjustment
-  .addColumn("status", "text", c => c.notNull().defaultTo("posted"))
+await db.schema
+  .createTable("transaction")
+  .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
+  .addColumn("user_id", "uuid", (c) => c.notNull().references("users.id").onDelete("cascade"))
+  .addColumn("occurred_at", "timestamptz", (c) => c.notNull())
+  .addColumn("description", "text", (c) => c.notNull())
+  .addColumn("kind", "text", (c) => c.notNull()) // expense | income | transfer | adjustment
+  .addColumn("status", "text", (c) => c.notNull().defaultTo("posted"))
   .addColumn("reversed_by_id", "uuid")
-  .addColumn("created_at", "timestamptz", c => c.notNull().defaultTo(sql`now()`))
+  .addColumn("created_at", "timestamptz", (c) => c.notNull().defaultTo(sql`now()`))
   .execute();
 
-await db.schema.createTable("ledger_entry")
-  .addColumn("id", "uuid", c => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
-  .addColumn("transaction_id", "uuid", c => c.notNull().references("transaction.id").onDelete("cascade"))
-  .addColumn("account_id", "uuid", c => c.notNull().references("account.id"))
-  .addColumn("amount_minor", "bigint", c => c.notNull())
-  .addColumn("currency", sql`char(3)`, c => c.notNull().defaultTo("BDT"))
+await db.schema
+  .createTable("ledger_entry")
+  .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
+  .addColumn("transaction_id", "uuid", (c) =>
+    c.notNull().references("transaction.id").onDelete("cascade"),
+  )
+  .addColumn("account_id", "uuid", (c) => c.notNull().references("account.id"))
+  .addColumn("amount_minor", "bigint", (c) => c.notNull())
+  .addColumn("currency", sql`char(3)`, (c) => c.notNull().defaultTo("BDT"))
   .execute();
 
-await db.schema.createIndex("ledger_entry_account_idx")
-  .on("ledger_entry").columns(["account_id", "transaction_id"]).execute();
-await db.schema.createIndex("transaction_user_time_idx")
-  .on("transaction").columns(["user_id", "occurred_at desc"]).execute();
+await db.schema
+  .createIndex("ledger_entry_account_idx")
+  .on("ledger_entry")
+  .columns(["account_id", "transaction_id"])
+  .execute();
+await db.schema
+  .createIndex("transaction_user_time_idx")
+  .on("transaction")
+  .columns(["user_id", "occurred_at desc"])
+  .execute();
 ```
 
 **Check it works:** Migration runs clean, and `\d ledger_entry` shows no balance column anywhere

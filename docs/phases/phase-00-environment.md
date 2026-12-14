@@ -1,6 +1,6 @@
 # Phase 0 — Environment Setup
 
-**Duration:** 2 evenings · **Week 1** · **8 steps**
+**Duration:** 2 evenings · **Week 1** · **9 steps**
 
 Install every tool once, write down the versions, and get an empty repository on GitHub.
 
@@ -163,3 +163,25 @@ Personal double-entry money tracker.
 **Check it works:** `git log` shows your first commit and `git push` succeeds
 
 **Read:** https://www.conventionalcommits.org/
+
+---
+
+## 0.9 Start your learning log
+
+**Why:** You forget what you only read. Writing it in your own words is what makes it stay.
+
+**Learn this:** After every phase and every feature, write 3–5 lines: what you built, why it works, what surprised you. No copying from the docs — if you cannot explain it, go back to that step.
+
+**File:** `docs/LEARNING-LOG.md`
+
+```markdown
+# Learning log
+
+## Phase 0 — Environment (YYYY-MM-DD)
+
+- Built:
+- Why it works:
+- Surprised me:
+```
+
+**Check it works:** The file is committed with your Phase 0 entry filled in

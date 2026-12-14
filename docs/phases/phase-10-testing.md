@@ -18,15 +18,15 @@ You already have tests. This phase makes them a real safety net: enough coverage
 
 **Learn this:** The test pyramid — many cheap tests at the bottom, few expensive ones at the top.
 
-| Layer | How many | What it proves | Speed |
-| --- | --- | --- | --- |
-| Domain (pure functions) | many | the money rules are correct | milliseconds |
-| Repository (real Postgres) | some | the SQL does what you think | seconds |
-| API (Supertest) | some | routes, validation, auth | seconds |
-| Component (RTL) | a few | important screens behave | fast |
-| End-to-end (Playwright) | one or two | the whole thing actually works | slow |
+| Layer                      | How many   | What it proves                 | Speed        |
+| -------------------------- | ---------- | ------------------------------ | ------------ |
+| Domain (pure functions)    | many       | the money rules are correct    | milliseconds |
+| Repository (real Postgres) | some       | the SQL does what you think    | seconds      |
+| API (Supertest)            | some       | routes, validation, auth       | seconds      |
+| Component (RTL)            | a few      | important screens behave       | fast         |
+| End-to-end (Playwright)    | one or two | the whole thing actually works | slow         |
 
-**Do not test:** framework behaviour, getters, generated types, or that React renders a `<div>`. Test *decisions*, not *plumbing*.
+**Do not test:** framework behaviour, getters, generated types, or that React renders a `<div>`. Test _decisions_, not _plumbing_.
 
 **Check it works:** You can say in one sentence why each test file exists
 
@@ -36,9 +36,9 @@ You already have tests. This phase makes them a real safety net: enough coverage
 
 **Why:** It is small, it is pure, and everything else depends on it. 100% here is cheap and worth it — 100% everywhere would not be.
 
-**Learn this:** 100% coverage means every line ran, not that every case is handled. Write the *cases* — zero, negative, rounding, the largest realistic amount — and coverage follows.
+**Learn this:** 100% coverage means every line ran, not that every case is handled. Write the _cases_ — zero, negative, rounding, the largest realistic amount — and coverage follows.
 
-**File:** `apps/api/vitest.config.ts`
+**File:** `packages/shared/vitest.config.ts`
 
 ```ts
 coverage: {
@@ -58,7 +58,7 @@ period     start day 1, start day 7 before/after, 31st in February,
            DST-free Dhaka, day boundary at 23:59 local
 ```
 
-**Check it works:** `pnpm --filter @ledger/api test --coverage` shows 100% for `src/domain/**` and the build fails if it drops
+**Check it works:** `pnpm --filter @ledger/shared test --coverage` shows 100% for `src/domain/**` and the build fails if it drops
 
 ---
 
@@ -103,7 +103,7 @@ reportRepo        spendByCategory ignores transfers      <- BR-5
 
 **Why:** Routes are where validation, auth and services meet. Most real bugs live at that junction.
 
-**Learn this:** Test the *contract*, not the implementation: status code, response shape, and what changed in the database. If you can rewrite the service and the test still passes, the test is a good one.
+**Learn this:** Test the _contract_, not the implementation: status code, response shape, and what changed in the database. If you can rewrite the service and the test still passes, the test is a good one.
 
 Every route needs four tests:
 
@@ -201,8 +201,7 @@ coverage: {
   include: ["src/**/*.ts"],
   exclude: ["src/**/*.test.ts", "src/db/seed.ts", "src/server.ts"],
   thresholds: {
-    lines: 80,
-    "src/domain/**": { lines: 100, functions: 100, branches: 100 },
+    lines: 80, // the domain's 100% lives in packages/shared (10.2)
   },
 }
 ```

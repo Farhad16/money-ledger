@@ -198,17 +198,17 @@ volumes:
 **File:** `docker-compose.prod.yml` (add this service)
 
 ```yaml
-  migrate:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-    command: ["node", "dist/db/migrate.js"]
-    environment:
-      DATABASE_URL: postgres://ledger:${DB_PASSWORD}@db:5432/ledger
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: "no"
+migrate:
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+  command: ["node", "dist/db/migrate.js"]
+  environment:
+    DATABASE_URL: postgres://ledger:${DB_PASSWORD}@db:5432/ledger
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: "no"
 
 # then api depends_on migrate with condition: service_completed_successfully
 ```

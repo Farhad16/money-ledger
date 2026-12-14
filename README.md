@@ -34,14 +34,16 @@ Getting this right is the reason the project exists.
 
 ## Documentation
 
-| File | What it holds |
-| --- | --- |
-| [`CLAUDE.md`](./CLAUDE.md) | Entry point: architecture, rules, commands, read order |
-| [`docs/SPEC.md`](./docs/SPEC.md) | Non-goals, the five decisions, and the numbered rules (BR, FR, NFR) |
-| [`docs/INTERFACES.md`](./docs/INTERFACES.md) | Types, API contract, error codes, layer boundaries |
-| [`docs/SEAMS.md`](./docs/SEAMS.md) | Five small decisions that keep future options open |
-| [`docs/BACKLOG.md`](./docs/BACKLOG.md) | Parked ideas — not to be opened before Phase 8 |
-| [`docs/phases/`](./docs/phases/) | The build plan: phase 00 to 19, ~196 steps |
+| File                                         | What it holds                                                       |
+| -------------------------------------------- | ------------------------------------------------------------------- |
+| [`CLAUDE.md`](./CLAUDE.md)                   | Entry point: architecture, rules, commands, read order              |
+| [`docs/SPEC.md`](./docs/SPEC.md)             | Non-goals, the six decisions, and the numbered rules (BR, FR, NFR)  |
+| [`docs/INTERFACES.md`](./docs/INTERFACES.md) | Types, API contract, error codes, layer boundaries                  |
+| [`docs/SEAMS.md`](./docs/SEAMS.md)           | Six small decisions that keep future options open                   |
+| [`docs/adr/`](./docs/adr/)                   | Decision records: why Express first, why Kysely, scope, infra order |
+| [`docs/BACKLOG.md`](./docs/BACKLOG.md)       | Parked ideas — not to be opened before Phase 8                      |
+| [`docs/phases/`](./docs/phases/)             | Foundation (00–05) and infrastructure phases                        |
+| [`docs/features/`](./docs/features/)         | After Phase 5: one feature at a time, UI spec to deploy, in 8 steps |
 
 ## Status
 

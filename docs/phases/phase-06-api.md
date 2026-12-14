@@ -1,5 +1,10 @@
 # Phase 6 — API: Accounts and Transactions
 
+> **Being replaced by feature files.** After the foundation (Phases 0–5) the app is built
+> one feature at a time — see [`docs/features/README.md`](../features/README.md), which
+> lists which feature takes over which step here. Steps already moved: 6.1, 6.2, 6.10, 6.11 → Feature 01.
+> Steps not yet moved: build from this file until their feature is written.
+
 **Duration:** 6 evenings · **Week 6** · **11 steps**
 
 The first real API. Validated input, money written inside one database transaction, and integration tests that run against a real PostgreSQL.
@@ -152,9 +157,8 @@ accountRoutes.patch("/:id", async (req, res) => {
 
 ```ts
 import { db } from "../db/index.js";
-import { buildTransaction } from "../domain/ledger.js";
 import { AppError } from "../errors.js";
-import type { CreateTransaction } from "@ledger/shared";
+import { buildTransaction, type CreateTransaction } from "@ledger/shared";
 
 export const transactionService = {
   async create(userId: string, input: CreateTransaction) {
@@ -170,7 +174,11 @@ export const transactionService = {
         .selectFrom("account")
         .select("id")
         .where("user_id", "=", userId)
-        .where("id", "in", input.legs.map((l) => l.accountId))
+        .where(
+          "id",
+          "in",
+          input.legs.map((l) => l.accountId),
+        )
         .execute();
 
       if (owned.length !== input.legs.length) {
@@ -224,7 +232,7 @@ export async function list(userId: string, q: ListQuery): Promise<Page<Transacti
   let query = db
     .selectFrom("transaction as t")
     .selectAll("t")
-    .where("t.user_id", "=", userId)           // BR-7
+    .where("t.user_id", "=", userId) // BR-7
     .where("t.status", "=", "posted")
     .orderBy("t.occurred_at", "desc")
     .orderBy("t.id", "desc")
@@ -281,7 +289,7 @@ export async function balance(userId: string, accountId: string, asOf?: Date) {
     .$if(!!asOf, (qb) => qb.where("t.occurred_at", "<=", asOf!))
     .executeTakeFirst();
 
-  return Number(row?.total ?? 0);   // FR-3.1, FR-3.3
+  return Number(row?.total ?? 0); // FR-3.1, FR-3.3
 }
 ```
 
@@ -298,14 +306,10 @@ export async function balance(userId: string, accountId: string, asOf?: Date) {
 **File:** `apps/api/src/http/routes/transactions.ts`
 
 ```ts
-transactionRoutes.patch(
-  "/:id",
-  validate("body", patchTransactionSchema),
-  async (req, res) => {
-    const data = await transactionService.patchMeta(req.userId, req.params.id, req.body);
-    res.json({ data });
-  },
-);
+transactionRoutes.patch("/:id", validate("body", patchTransactionSchema), async (req, res) => {
+  const data = await transactionService.patchMeta(req.userId, req.params.id, req.body);
+  res.json({ data });
+});
 ```
 
 **Check it works:** `PATCH` with `{ "legs": [...] }` returns 400 `validation_failed`. `PATCH` with a new `categoryId` succeeds and balances do not move

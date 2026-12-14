@@ -35,7 +35,7 @@ fly certs add api.yourdomain.com
 
 **Why:** Somewhere to try a risky migration or a deploy change that is not the place holding your real money data.
 
-**Learn this:** Staging must be the same *shape* as production, not the same *size*. One small container and a free database branch is enough — what matters is that it runs the same code path.
+**Learn this:** Staging must be the same _shape_ as production, not the same _size_. One small container and a free database branch is enough — what matters is that it runs the same code path.
 
 ```bash
 fly apps create ledger-api-staging
@@ -60,7 +60,7 @@ name: Weekly backup
 
 on:
   schedule:
-    - cron: "0 20 * * 0"    # Sunday 02:00 Dhaka
+    - cron: "0 20 * * 0" # Sunday 02:00 Dhaka
   workflow_dispatch:
 
 jobs:
@@ -86,7 +86,7 @@ jobs:
 
 **Why:** An untested backup is not a backup. Most backup failures are only discovered during the emergency.
 
-**Learn this:** Restore into a *scratch* database, never over the live one. Then check actual rows, not just that the command exited zero.
+**Learn this:** Restore into a _scratch_ database, never over the live one. Then check actual rows, not just that the command exited zero.
 
 ```bash
 createdb ledger_restore_test
@@ -178,22 +178,26 @@ At no point is a running version reading a column that does not exist.
 
 ```markdown
 ## Site is down
+
 1. fly status -a ledger-api
 2. fly logs -a ledger-api
-3. curl https://api.yourdomain.com/ready   -> database or app?
+3. curl https://api.yourdomain.com/ready -> database or app?
 4. if a recent deploy: roll back (12.9)
 
 ## Database is slow
+
 1. check Neon dashboard for connection count
 2. look for "slow request" lines in the logs
 3. EXPLAIN ANALYZE the query, check the index exists
 
 ## Someone's numbers look wrong
-1. select sum(amount_minor) from ledger_entry;   -> MUST be 0
+
+1. select sum(amount_minor) from ledger_entry; -> MUST be 0
 2. if not zero, the trigger was bypassed: find the transaction
 3. never UPDATE to fix it. Post a correcting entry.
 
 ## Restoring
+
 See 15.4. Restore to a scratch database first, always.
 ```
 

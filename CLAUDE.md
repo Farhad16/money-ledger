@@ -19,14 +19,16 @@ that teaches something over the clever option that hides it.
 **Before writing any code, read `docs/SPEC.md` and `docs/INTERFACES.md`.**
 Then say in one line which requirement ids the work implements.
 
-| The work touches | Read first |
-| --- | --- |
-| Anything at all | `docs/SPEC.md` (the rules), `docs/INTERFACES.md` (the shapes) |
-| A screen or component | `docs/screens/<n>-<name>.md` — do not invent layout |
-| A specific build step | `docs/phases/phase-NN-*.md` — it has the commands and the check |
-| Why something is the way it is | `docs/SPEC.md` §3 (the five decisions), then `docs/adr/` |
-| Scope, or "should we add X" | `docs/SPEC.md` §2 — the non-goals, then `docs/BACKLOG.md` |
-| A decision that looks over-built | `docs/SEAMS.md` — it may be a deliberate seam |
+| The work touches                 | Read first                                                      |
+| -------------------------------- | --------------------------------------------------------------- |
+| Anything at all                  | `docs/SPEC.md` (the rules), `docs/INTERFACES.md` (the shapes)   |
+| A feature (after Phase 5)        | `docs/features/NN-*.md` — the 8 steps, spec to deploy           |
+| A screen or component            | Step 1 of its feature file — do not invent layout               |
+| A specific build step            | The feature file, or `docs/phases/phase-NN-*.md` for foundation and infra |
+| Why something is the way it is   | `docs/SPEC.md` §3 (the six decisions), then `docs/adr/`         |
+| Scope, or "should we add X"      | `docs/SPEC.md` §2 — the non-goals, then `docs/BACKLOG.md`       |
+| A decision that looks over-built | `docs/SEAMS.md` — it may be a deliberate seam                   |
+| A screen's text                  | `apps/web/src/i18n/` — never hard-code UI text (S6, NFR-9)      |
 
 If a spec is missing, wrong, or ambiguous: **say so and stop.** Do not quietly guess
 and do not invent a shape. A wrong guess costs more than a question.
@@ -70,8 +72,9 @@ apps/
       services/      use cases. Plain classes. Never see req or res.
       repositories/  ALL SQL. Every method takes userId first.
       db/            pool, migrations, generated types
-      jobs/          node-cron
+      jobs/          node-cron, behind enqueue() (S2)
   web/          React + Vite frontend
+    src/i18n/        en.json, bn.json. Every UI string goes through t() (S6)
 packages/
   shared/       Zod schemas, types, AND the pure money domain
     src/domain/      money, ledger, balance, accounts, period
@@ -91,23 +94,29 @@ Two rules make this hold:
 2. **`domain/` lives in `packages/shared`** so the browser can run the same money rules
    offline (Phase 18). It must stay free of Node APIs, Kysely, and anything with I/O.
 
-This layering is also what makes a later move to NestJS mechanical instead of a rewrite.
+This layering is also what makes the move to NestJS in **Phase 21** mechanical instead of
+a rewrite (`docs/adr/0001`). Until Phase 21, do not add NestJS. After it, `http/` becomes
+controllers, pipes and guards; `services/` and `repositories/` become providers and keep
+their code.
 
 ---
 
 ## Stack, and why
 
-| Choice | Reason |
-| --- | --- |
-| pnpm workspaces | Shared types between frontend and backend, no publishing |
-| Express 5 | Minimal on purpose — building the structure yourself is the learning |
-| PostgreSQL | Real transactions and real constraints. Money needs both |
-| Kysely | Typed SQL. An ORM would hide the SQL being learned |
-| Zod | One definition gives validation and the TypeScript type, shared both sides |
-| Vitest | One test runner for frontend and backend |
+| Choice          | Reason                                                                     |
+| --------------- | -------------------------------------------------------------------------- |
+| pnpm workspaces | Shared types between frontend and backend, no publishing                   |
+| Express 5       | Minimal on purpose — building the structure yourself is the learning. NestJS replaces it in Phase 21 (ADR 0001) |
+| PostgreSQL      | Real transactions and real constraints. Money needs both                   |
+| Kysely          | Typed SQL. An ORM would hide the SQL being learned. Prisma and TypeORM were evaluated and rejected (ADR 0002) |
+| Zod             | One definition gives validation and the TypeScript type, shared both sides |
+| Vitest          | One test runner for frontend and backend                                   |
+| i18next         | Bangla and English (FR-10). Set up in Feature 01, before the first screen  |
 
-**Not used, on purpose:** Redis, GraphQL, a job queue, an ORM, Turborepo, React Native.
+**Not used, on purpose:** Redis, GraphQL, an ORM, Turborepo, React Native, microservices.
 None solve a problem this project has. Do not introduce one without raising it first.
+Each infrastructure tool has a phase where its problem appears — see `docs/adr/0004`
+(VPS and Nginx in 22, Redis and load balancing in 23, Kubernetes and Terraform in 24).
 
 ---
 
@@ -130,7 +139,7 @@ pnpm --filter @ledger/api test        # backend only
 Run one test file:
 
 ```bash
-cd apps/api && npx vitest run src/domain/ledger.test.ts
+cd packages/shared && npx vitest run src/domain/ledger.test.ts
 ```
 
 ---
@@ -157,7 +166,7 @@ cd apps/api && npx vitest run src/domain/ledger.test.ts
   on both sides that must change. Never patch one side to match the other, and say what
   breaks before making the change.
 - **No comments explaining what the code does.** Put it in a name, a smaller function,
-  or a doc. Comments are for *why* — a requirement id, a non-obvious constraint, a
+  or a doc. Comments are for _why_ — a requirement id, a non-obvious constraint, a
   reference to an ADR.
 - **Migrations are append-only.** Never edit a migration that has run. Fix it forward.
   Every migration must be backwards compatible — the old version keeps running for a few
@@ -180,7 +189,7 @@ cd apps/api && npx vitest run src/domain/ledger.test.ts
 that turn.** Finishing a piece of work is not permission to commit it. Leave the changes
 in the working tree and say what is ready.
 
-"Do it", "go ahead", "looks good" and "what next?" authorise the *work*, never the
+"Do it", "go ahead", "looks good" and "what next?" authorise the _work_, never the
 commit. Permission does not carry over from an earlier commit in the session.
 
 Staging (`git add`) is fine. Everything read-only — `status`, `diff`, `log` — is fine.
@@ -191,15 +200,21 @@ Staging (`git add`) is fine. Everything read-only — `status`, `diff`, `log` �
 
 ```
 docs/
-  SPEC.md           what this is, non-goals, the five decisions,
-                    and the numbered rules: BR-1..8, FR-1..9, NFR-1..8
+  SPEC.md           what this is, non-goals, the six decisions,
+                    and the numbered rules: BR-1..8, FR-1..12, NFR-1..9
   INTERFACES.md     types, API contract, error codes, layer contracts
-  SEAMS.md          five small decisions that keep future options open (S1..S5)
+  SEAMS.md          six small decisions that keep future options open (S1..S6)
   BACKLOG.md        parked ideas — do not open before Phase 8
-  SCREENS.md        index of every screen with its route and requirements
-  screens/          one spec per screen: layout, states, interactions
-  adr/              decisions that would otherwise get re-argued
-  phases/           phase-00 .. phase-19, the build plan, ~196 steps
+  features/         after Phase 5, the app is built one feature at a time:
+                    README.md = the 8-step template and feature order
+                    NN-*.md   = one file per feature, written when you reach it
+                    Order: 01 accounts, 02 record money, 03 list — all with one fixed
+                    dev user — then 04 login (first pass). Hardening is Feature 13
+  LEARNING-LOG.md   the learner's own notes, 3–5 lines per phase or feature.
+                    Never write it for them
+  adr/              decisions that would otherwise get re-argued (0001..0004)
+  phases/           phase-00 .. phase-24, the build plan
+                    20 planning + Bangla · 21 NestJS · 22 own server · 23 scale out · 24 k8s + Terraform
   RUNBOOK.md        what to do when production breaks
 ```
 
@@ -212,6 +227,8 @@ https://claude.ai/artifact/GNrHM6RqLZ7EKFAyrFwTSU
 
 - **Simple language.** Explain a term the first time it appears. Short sentences.
 - **One step at a time.** When asked for a build step, do that step — not the next three.
+- **Let them try first.** When asked for help on a step, give hints and the check before
+  the full solution, unless they ask for the solution.
 - **Show the check.** Every step in `docs/phases/` ends with how to verify it works. Say
   what to run and what a passing result looks like.
 - **Do not over-engineer.** Build what the current phase needs. No abstraction for a

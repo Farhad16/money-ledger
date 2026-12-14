@@ -17,11 +17,40 @@ A React app that builds, routes, and knows where the API lives. No features yet 
 ```bash
 cd apps
 pnpm create vite@latest web -- --template react-ts
+# answer the prompts as shown below, then:
 cd ..
+
+# every command in this plan uses @ledger/web, so rename the package
+npm pkg set name=@ledger/web --prefix apps/web
 pnpm install
 ```
 
-**Check it works:** `pnpm --filter web dev` opens the Vite starter page
+**What create-vite asks, and what to pick:**
+
+```text
+◆  Select a framework:
+│  ● React
+│
+◆  Select a variant:
+│  ● TypeScript                  plain React; routing comes by hand in 2.3
+│
+◆  Which linter to use?
+│  ○ Oxlint
+│  ● ESLint                      press ↓ — one linter for the whole repo
+│
+◆  Install with pnpm and start now?
+│  ○ Yes / ● No                  install from the root, after the rename
+└
+
+If you see "Target directory is not empty": cancel, and look inside apps/web
+first. Never pick "Remove existing files" without looking.
+```
+
+**Learn this:** `pnpm install` is pnpm's own command, not a script in `package.json`. It reads
+`pnpm-workspace.yaml`, installs every package, and writes one `pnpm-lock.yaml` at the root.
+
+**Check it works:** `grep '"name"' apps/web/package.json` shows `@ledger/web`, and
+`pnpm --filter @ledger/web dev` opens the Vite starter page
 
 **Read:** https://vite.dev/guide/
 
@@ -31,9 +60,16 @@ pnpm install
 
 **Why:** One source of truth for compiler settings, and `@/components/Foo` instead of `../../../components/Foo`.
 
-**Learn this:** An alias must be declared twice: TypeScript needs it to typecheck, Vite needs it to actually resolve the import at build time.
+**Learn this:** An alias must be declared twice: TypeScript needs it to typecheck, Vite needs
+it to resolve the import at build time.
 
-**File:** `apps/web/tsconfig.json`
+- No `baseUrl`. It is deprecated in TypeScript 6 and removed in 7, and `paths` already
+  resolves relative to the tsconfig file.
+- `types: ["vite/client"]` tells TypeScript that `import "./App.css"`, image imports and
+  `import.meta.env` are valid.
+- `allowImportingTsExtensions` keeps Vite's `import App from "./App.tsx"` legal.
+
+**File:** `apps/web/tsconfig.json` (replace the whole file)
 
 ```json
 {
@@ -42,14 +78,15 @@ pnpm install
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "noEmit": true,
-    "baseUrl": ".",
+    "types": ["vite/client"],
+    "allowImportingTsExtensions": true,
     "paths": { "@/*": ["./src/*"] }
   },
   "include": ["src"]
 }
 ```
 
-**File:** `apps/web/vite.config.ts`
+**File:** `apps/web/vite.config.ts` (replace the whole file)
 
 ```ts
 import { defineConfig } from "vite";
@@ -64,7 +101,12 @@ export default defineConfig({
 });
 ```
 
-**Check it works:** Import something using `@/` — it resolves in the editor and in `pnpm --filter web build`
+```bash
+pnpm --filter @ledger/web build
+```
+
+**Check it works:** The build prints `✓ built` with no TypeScript errors, and an import using
+`@/` has no red underline in the editor
 
 ---
 
@@ -125,7 +167,7 @@ VITE_API_URL=http://localhost:4000
 import { z } from "zod";
 
 const schema = z.object({
-  VITE_API_URL: z.string().url(),
+  VITE_API_URL: z.url(),
 });
 
 export const env = schema.parse(import.meta.env);
@@ -172,6 +214,7 @@ const qc = new QueryClient({
 **Why:** Decide the visual basics once: colours, spacing, font. Then you never re-decide while building features.
 
 **Learn this:** CSS Modules scope class names to one file, so `.card` here can never collide with `.card` elsewhere.
+Name a token after what it is for, not what it looks like: `--expense`, not `--red`.
 
 **File:** `apps/web/src/styles/tokens.css`
 
@@ -179,11 +222,11 @@ const qc = new QueryClient({
 :root {
   --bg: #f4f6f8;
   --surface: #ffffff;
-  --ink: #16202b;
-  --muted: #5c6b7a;
-  --rule: #d8e0e6;
-  --pos: #14735a;   /* money in  */
-  --neg: #b1241c;   /* money out */
+  --text: #16202b;
+  --text-muted: #5c6b7a;
+  --border: #d8e0e6;
+  --income: #14735a;
+  --expense: #b1241c;
   --radius: 8px;
 }
 ```

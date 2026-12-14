@@ -1,5 +1,10 @@
 # Phase 7 — Authentication
 
+> **Being replaced by feature files.** After the foundation (Phases 0–5) the app is built
+> one feature at a time — see [`docs/features/README.md`](../features/README.md), which
+> lists which feature takes over which step here. Steps already moved: all → Feature 04.
+> Steps not yet moved: build from this file until their feature is written.
+
 **Duration:** 5 evenings · **Week 7** · **9 steps**
 
 Registration, login, sessions that survive a refresh, and the rule that matters most in a solo project: one user can never see another user's money.
@@ -27,11 +32,9 @@ pnpm --filter @ledger/api add argon2
 ```ts
 import argon2 from "argon2";
 
-export const hashPassword = (plain: string) =>
-  argon2.hash(plain, { type: argon2.argon2id });
+export const hashPassword = (plain: string) => argon2.hash(plain, { type: argon2.argon2id });
 
-export const verifyPassword = (hash: string, plain: string) =>
-  argon2.verify(hash, plain);
+export const verifyPassword = (hash: string, plain: string) => argon2.verify(hash, plain);
 ```
 
 **Check it works:** Hashing the same password twice gives two different strings, and both verify correctly
@@ -125,13 +128,14 @@ export const verifyAccessToken = async (token: string) => {
 **File:** `apps/api/migrations/004_refresh_token.ts`
 
 ```ts
-await db.schema.createTable("refresh_token")
-  .addColumn("id", "uuid", c => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
-  .addColumn("user_id", "uuid", c => c.notNull().references("users.id").onDelete("cascade"))
-  .addColumn("token_hash", "text", c => c.notNull().unique())
-  .addColumn("expires_at", "timestamptz", c => c.notNull())
+await db.schema
+  .createTable("refresh_token")
+  .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
+  .addColumn("user_id", "uuid", (c) => c.notNull().references("users.id").onDelete("cascade"))
+  .addColumn("token_hash", "text", (c) => c.notNull().unique())
+  .addColumn("expires_at", "timestamptz", (c) => c.notNull())
   .addColumn("revoked_at", "timestamptz")
-  .addColumn("created_at", "timestamptz", c => c.notNull().defaultTo(sql`now()`))
+  .addColumn("created_at", "timestamptz", (c) => c.notNull().defaultTo(sql`now()`))
   .execute();
 ```
 
@@ -141,14 +145,14 @@ await db.schema.createTable("refresh_token")
 const cookieOptions = {
   httpOnly: true,
   secure: config.NODE_ENV === "production",
-  sameSite: config.NODE_ENV === "production" ? "none" as const : "lax" as const,
+  sameSite: config.NODE_ENV === "production" ? ("none" as const) : ("lax" as const),
   path: "/auth",
   maxAge: 30 * 24 * 60 * 60 * 1000,
 };
 
 authRoutes.post("/refresh", async (req, res) => {
   const old = req.cookies.rt;
-  const { userId, token } = await authService.rotateRefresh(old);   // revokes the old one
+  const { userId, token } = await authService.rotateRefresh(old); // revokes the old one
   res.cookie("rt", token, cookieOptions);
   res.json({ data: { accessToken: await signAccessToken(userId) } });
 });
@@ -172,7 +176,9 @@ import { verifyAccessToken } from "../services/tokens.js";
 import { AppError } from "../errors.js";
 
 declare module "express-serve-static-core" {
-  interface Request { userId: string }
+  interface Request {
+    userId: string;
+  }
 }
 
 export const requireAuth: RequestHandler = async (req, _res, next) => {
@@ -229,7 +235,7 @@ describe("FR-7.3 cross-user access", () => {
       .get(`/transactions/${tx.id}`)
       .set("Authorization", `Bearer ${bob.accessToken}`);
 
-    expect(res.status).toBe(404);          // never 403
+    expect(res.status).toBe(404); // never 403
   });
 
   it("cannot post a transaction against another user's account", async () => {
@@ -284,7 +290,7 @@ authRoutes.post("/register", authLimiter, ...);
 
 **Why:** Logging out must actually end the session, not just forget the token on the client.
 
-**Learn this:** You cannot un-issue a JWT, so the access token stays valid until it expires — that is why 15 minutes matters. What you *can* do is revoke the refresh token, so no new access token is ever issued.
+**Learn this:** You cannot un-issue a JWT, so the access token stays valid until it expires — that is why 15 minutes matters. What you _can_ do is revoke the refresh token, so no new access token is ever issued.
 
 **File:** `apps/api/src/http/routes/auth.ts`
 

@@ -1,12 +1,12 @@
 # Phase 1 — Monorepo Setup
 
-**Duration:** 3 evenings · **Week 1–2** · **11 steps**
+**Duration:** 3 evenings · **Week 1–2** · **13 steps**
 
 One repository holding the backend, the frontend, and the shared types both of them use. This shared package is the whole reason for a monorepo.
 
-**Done when:** `pnpm lint`, `pnpm typecheck` and a commit hook all run from the repo root, and `apps/api` can import a value from `packages/shared`.
+**Done when:** `pnpm lint`, `pnpm typecheck` and a commit hook all run from the repo root, `apps/api` can import a value from `packages/shared`, and every change reaches `main` through a pull request with a green CI check.
 
-**Tools introduced:** pnpm workspaces, TypeScript, ESLint 9, Prettier, Husky, commitlint
+**Tools introduced:** pnpm workspaces, TypeScript, ESLint 9, Prettier, Husky, commitlint, GitHub Actions, branch protection
 
 ---
 
@@ -135,7 +135,13 @@ mkdir -p apps/api/src apps/web packages/shared/src
 
 **Why:** This is the payoff of the monorepo. One definition of a type, used by backend and frontend, so they can never drift apart.
 
-**Learn this:** `workspace:*` tells pnpm "use the copy in this repo", not a version from npm.
+**Learn this:** Create these three files yourself. `index.ts` goes inside `src/`, because `main`
+points at `./src/index.ts`.
+
+pnpm only treats a folder as a package once it has a `package.json` with a `name`, so
+`apps/api` needs one too — otherwise the link fails with "No projects matched the filters".
+`--workspace` downloads nothing: pnpm writes `"@ledger/shared": "workspace:*"` into the
+api's `package.json` and puts a shortcut in `apps/api/node_modules`.
 
 **File:** `packages/shared/package.json`
 
@@ -156,35 +162,57 @@ mkdir -p apps/api/src apps/web packages/shared/src
 ```ts
 export const CURRENCY = "BDT" as const;
 
-export type AccountType =
-  | "asset"
-  | "liability"
-  | "income"
-  | "expense"
-  | "equity";
+export type AccountType = "asset" | "liability" | "income" | "expense" | "equity";
+```
+
+**File:** `apps/api/package.json` (step 3.1 adds the scripts)
+
+```json
+{
+  "name": "@ledger/api",
+  "private": true,
+  "type": "module"
+}
 ```
 
 ```bash
 pnpm --filter @ledger/api add @ledger/shared --workspace
+pnpm -r ls --depth -1
 ```
 
-**Check it works:** In `apps/api/src/index.ts`, `import { CURRENCY } from "@ledger/shared"` resolves with no red underline
+**Check it works:**
+
+- `pnpm -r ls --depth -1` lists both `@ledger/api` and `@ledger/shared`
+- In `apps/api/src/index.ts`, `import { CURRENCY } from "@ledger/shared"` resolves with no red underline
 
 **Read:** https://pnpm.io/workspaces#workspace-protocol-workspace
 
 ---
 
-## 1.7 Add ESLint 9 with the flat config
+## 1.7 Add ESLint with the flat config
 
 **Why:** A linter catches unused variables, floating promises, and accidental `any` before they ship.
 
-**Learn this:** ESLint 9 uses one `eslint.config.js` at the root — an array of config objects, applied in order. No more `.eslintrc` files scattered around.
+**Learn this:** ESLint 9 and later use one `eslint.config.js` in the repo root — an array of
+config objects, applied in order. Installing ESLint is not enough: without this file,
+`pnpm lint` stops with "ESLint couldn't find an eslint.config.\* file".
+
+- `typescript@^6` is pinned because typescript-eslint refuses TypeScript 7.
+- `tsconfigRootDir: import.meta.dirname` tells typescript-eslint which folder this config
+  belongs to. Without it, once `apps/web` has its own tsconfig, lint fails with "multiple
+  candidate TSConfigRootDirs".
+- `"type": "module"` on the root `package.json` tells Node the root `.js` files use
+  `import`/`export`, which removes the `MODULE_TYPELESS_PACKAGE_JSON` warning.
 
 ```bash
-pnpm add -Dw eslint @eslint/js typescript typescript-eslint
+# typescript@^6: typescript-eslint does not support TypeScript 7 yet
+pnpm add -Dw eslint @eslint/js typescript@^6 typescript-eslint
+
+# the config files at the root use import/export
+npm pkg set type=module
 ```
 
-**File:** `eslint.config.js`
+**File:** `eslint.config.js` (repo root)
 
 ```js
 import js from "@eslint/js";
@@ -195,15 +223,22 @@ export default [
   js.configs.recommended,
   ...ts.configs.recommended,
   {
+    languageOptions: {
+      parserOptions: { tsconfigRootDir: import.meta.dirname },
+    },
     rules: {
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
-      "no-console": "warn"
-    }
-  }
+      "no-console": "warn",
+    },
+  },
 ];
 ```
 
-**Check it works:** `pnpm lint` runs and reports zero errors
+```bash
+pnpm lint
+```
+
+**Check it works:** `pnpm lint` runs and reports zero errors, with no warning about module type
 
 **Read:** https://eslint.org/docs/latest/use/configure/configuration-files
 
@@ -215,11 +250,14 @@ export default [
 
 **Learn this:** ESLint checks code correctness. Prettier only handles layout. Keep them separate so they never argue.
 
+Both files go in the **repo root**, next to the root `package.json`. One copy covers every
+package, because Prettier and editors look upward from a file until they find one.
+
 ```bash
 pnpm add -Dw prettier
 ```
 
-**File:** `.prettierrc`
+**File:** `.prettierrc` (repo root)
 
 ```json
 {
@@ -230,7 +268,7 @@ pnpm add -Dw prettier
 }
 ```
 
-**File:** `.editorconfig`
+**File:** `.editorconfig` (repo root)
 
 ```ini
 root = true
@@ -259,7 +297,12 @@ trim_trailing_whitespace = true
 ```bash
 pnpm add -Dw husky lint-staged
 pnpm exec husky init
-echo 'pnpm exec lint-staged' > .husky/pre-commit
+```
+
+**File:** `.husky/pre-commit` (replace what husky init wrote)
+
+```sh
+pnpm exec lint-staged
 ```
 
 **File:** `package.json` (add this key)
@@ -285,8 +328,18 @@ echo 'pnpm exec lint-staged' > .husky/pre-commit
 
 ```bash
 pnpm add -Dw @commitlint/cli @commitlint/config-conventional
-echo "export default { extends: ['@commitlint/config-conventional'] };" > commitlint.config.js
-echo 'pnpm exec commitlint --edit "$1"' > .husky/commit-msg
+```
+
+**File:** `commitlint.config.js` (repo root)
+
+```js
+export default { extends: ["@commitlint/config-conventional"] };
+```
+
+**File:** `.husky/commit-msg`
+
+```sh
+pnpm exec commitlint --edit "$1"
 ```
 
 **Check it works:** `git commit -m "stuff"` is rejected; `git commit -m "chore: set up tooling"` passes
@@ -308,3 +361,80 @@ git push
 ```
 
 **Check it works:** GitHub shows the folder tree, and `node_modules` is nowhere in it
+
+---
+
+## 1.12 Run lint and typecheck on every pull request
+
+**Why:** Teams set up CI on day one. Every later change is then checked by a machine, not your memory.
+
+**Learn this:** A workflow is a YAML file in `.github/workflows/`. It runs on a fresh virtual machine that knows nothing, so every step must be explicit, including installing pnpm. The job name (`check`) is what branch protection will require in 1.13.
+
+**File:** `.github/workflows/ci.yml`
+
+```yaml
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+```
+
+**Check it works:** The Actions tab on GitHub shows the `CI` run green for your push
+
+**Read:** https://docs.github.com/en/actions/writing-workflows/quickstart
+
+---
+
+## 1.13 Protect main and work through pull requests
+
+**Why:** From now on every change goes branch → pull request → green check → merge, the same way it works on a team.
+
+**Learn this:** Even alone, a pull request forces a moment of review and records why a change exists. Branch names: `feat/accounts-list`, `fix/login-redirect`. The template below is your self-review checklist.
+
+**Where:** GitHub → Settings → Branches → Add rule
+
+```
+Branch name pattern:    main
+
+☑ Require a pull request before merging
+☑ Require status checks to pass
+    required checks:  check
+☑ Do not allow bypassing the above settings
+```
+
+**File:** `.github/pull_request_template.md`
+
+```markdown
+## What and why
+
+<!-- one or two lines; name the FR/BR ids -->
+
+## Self-review
+
+- [ ] I read my own diff, top to bottom
+- [ ] Tests added or updated, and they pass
+- [ ] No secrets, tokens or personal data in code or logs
+- [ ] Docs or the learning log updated if something changed
+```
+
+**Check it works:**
+
+- `git push origin main` is refused
+- A pull request with an unused variable shows a red check and cannot be merged
+- Fix it, the check turns green, and you can merge

@@ -72,14 +72,16 @@ export type Account = {
   name: string;
   type: AccountType;
   currency: Currency;
-  isSavings: boolean;      // FR-1.3
-  isArchived: boolean;     // FR-1.4
-  balanceMinor?: number;   // present on list endpoints, derived (BR-3)
+  isSavings: boolean; // FR-1.3
+  isArchived: boolean; // FR-1.4
+  parentId: string | null; // FR-11.1: set only on a pot. Pots are asset accounts, one level deep
+  balanceMinor?: number; // present on list endpoints, derived (BR-3). Own entries only
+  totalMinor?: number; // FR-11.1: own balance plus all pots. Equals balanceMinor when no pots
 };
 
 export type Transaction = {
   id: string;
-  occurredAt: string;      // ISO 8601, UTC (BR-8)
+  occurredAt: string; // ISO 8601, UTC (BR-8)
   description: string;
   kind: TransactionKind;
   status: TransactionStatus;
@@ -87,19 +89,68 @@ export type Transaction = {
   note: string | null;
   legs: Leg[];
   reversedById: string | null;
-  sourceMessageId: string | null;   // FR-8.1, null for manual entries
+  sourceMessageId: string | null; // FR-8.1, null for manual entries
 };
 
 export type Category = {
   id: string;
   name: string;
-  accountId: string;       // every category IS an expense or income account
-  parentId: string | null;
+  accountId: string; // every category IS an expense or income account
+  parentId: string | null; // FR-5.5: one level deep. A child's parent has no parent
   isArchived: boolean;
+};
+
+/** FR-5.6, FR-5.7 */
+export type Budget = {
+  id: string;
+  categoryId: string;
+  amountMinor: number;
+  period: "month" | "year";
+  carryForward: boolean; // monthly only. The carried amount is computed, never stored
+};
+
+/** FR-11.3. A target, never money (D6). */
+export type PlanItem = {
+  id: string;
+  planYear: number; // the year the plan year STARTS in. July 2026–June 2027 = 2026
+  name: string;
+  categoryId: string;
+  amountMinor: number;
+  dueMonth: string; // "2027-06"
+  potAccountId: string | null;
+};
+
+/** FR-11.5, FR-4.8: derived on read. */
+export type PlanItemStatus = PlanItem & {
+  spentMinor: number;
+  potBalanceMinor: number | null;
+  forecastAtDueMinor: number | null; // pot balance at due month at the current saving rate
+  shortfallMinor: number; // 0 when on track
+};
+
+/** FR-12.1. A template, never money (D6). */
+export type Schedule = {
+  id: string;
+  name: string;
+  frequency: "weekly" | "monthly" | "yearly";
+  nextDueOn: string; // "2027-01-05", a local date in the user's timezone
+  // monthly schedules fall on day 1–28, so "31 Jan + 1 month" never needs guessing
+  template: CreateTransaction; // occurredAt is ignored; set at confirm time
+  isPaused: boolean;
+};
+
+/** FR-10, FR-11.7, S5, S6 */
+export type Me = {
+  id: string;
+  email: string;
+  timezone: string; // rule-changing: real column
+  budgetCycleStartDay: number; // rule-changing: real column
+  yearStartMonth: number; // 1–12, rule-changing: real column (FR-11.7)
+  settings: UserSettings; // display-only: jsonb. settings.locale is "en" | "bn" (FR-10.1)
 };
 ```
 
-> **Note on categories.** A category is not a separate concept from an account — it *is*
+> **Note on categories.** A category is not a separate concept from an account — it _is_
 > the expense or income account the money moved to. `Category` exists as a friendlier
 > name in the UI. This is why BR-5 can filter on `account.type` and get a correct answer.
 
@@ -119,8 +170,8 @@ export type Ok<T> = { data: T };
 export type Err = {
   error: {
     code: ErrorCode;
-    message: string;      // safe to show a user
-    details?: unknown;    // field-level validation info
+    message: string; // safe to show a user
+    details?: unknown; // field-level validation info
   };
 };
 
@@ -133,17 +184,17 @@ export type Page<T> = {
 
 ### Error codes
 
-| Code | Status | Means |
-| --- | --- | --- |
-| `validation_failed` | 400 | Body failed the Zod schema. `details` carries the issues |
-| `unbalanced` | 400 | BR-1 violated |
-| `amount_immutable` | 400 | Tried to change money on a posted transaction (FR-2.9) |
-| `unauthenticated` | 401 | No token, or it expired |
-| `forbidden` | 403 | Authenticated but not allowed — used for origin checks, never for row access |
-| `not_found` | 404 | Missing **or** another user's row (BR-7) |
-| `conflict` | 409 | Duplicate account name, already reversed |
-| `rate_limited` | 429 | Too many requests |
-| `internal` | 500 | Anything unhandled. Never leaks a stack trace in production |
+| Code                | Status | Means                                                                        |
+| ------------------- | ------ | ---------------------------------------------------------------------------- |
+| `validation_failed` | 400    | Body failed the Zod schema. `details` carries the issues                     |
+| `unbalanced`        | 400    | BR-1 violated                                                                |
+| `amount_immutable`  | 400    | Tried to change money on a posted transaction (FR-2.9)                       |
+| `unauthenticated`   | 401    | No token, or it expired                                                      |
+| `forbidden`         | 403    | Authenticated but not allowed — used for origin checks, never for row access |
+| `not_found`         | 404    | Missing **or** another user's row (BR-7)                                     |
+| `conflict`          | 409    | Duplicate account name, already reversed                                     |
+| `rate_limited`      | 429    | Too many requests                                                            |
+| `internal`          | 500    | Anything unhandled. Never leaks a stack trace in production                  |
 
 **BR-7 restated:** another user's row returns **404, never 403**. A 403 would confirm
 the row exists. "Not yours" and "not there" must be indistinguishable.
@@ -155,40 +206,50 @@ the row exists. "Not yours" and "not there" must be indistinguishable.
 Build them in this order. Every endpoint except `/health`, `/ready` and `/auth/*`
 requires a valid access token.
 
-| Method & path | Body / query | Returns | Serves |
-| --- | --- | --- | --- |
-| `POST /auth/register` | email, password | User, sets refresh cookie | FR-7.1, FR-1.1 |
-| `POST /auth/login` | email, password | `{ accessToken }`, sets cookie | FR-7.1 |
-| `POST /auth/refresh` | — | `{ accessToken }`, rotates cookie | FR-7.2 |
-| `POST /auth/logout` | — | 204 | FR-7.2 |
-| `GET /accounts` | `?includeArchived` | `Account[]` with balances | FR-1.2, FR-3.1 |
-| `POST /accounts` | name, type, isSavings | `Account` | FR-1.2, FR-1.5 |
-| `PATCH /accounts/:id` | name, isArchived | `Account` | FR-1.4 |
-| `GET /accounts/:id/balance` | `?asOf` | `{ balanceMinor, asOf }` | FR-3.1, FR-3.3 |
-| `POST /accounts/:id/count` | countedMinor | `{ differenceMinor, adjustmentId }` | FR-6.1–6.3 |
-| `GET /net-worth` | `?asOf` | `{ netMinor, liquidMinor, savingsMinor, owedMinor }` | FR-3.2, FR-3.4 |
-| `POST /transactions` | `CreateTransaction` | `Transaction` | FR-2.1–2.7 |
-| `GET /transactions` | from, to, accountId, categoryId, q, cursor, limit | `Page<Transaction>` | FR-2.* |
-| `GET /transactions/:id` | — | `Transaction` | FR-2.* |
-| `PATCH /transactions/:id` | description, categoryId, note | `Transaction` | FR-2.9 |
-| `POST /transactions/:id/reverse` | — | `Transaction` (the mirror) | FR-2.8 |
-| `GET /categories` | — | `Category[]` | FR-5.1 |
-| `POST /categories` | name, kind, parentId | `Category` | FR-5.1 |
-| `PATCH /categories/:id` | name, isArchived | `Category` | FR-5.1 |
-| `GET /rules` · `POST /rules` | pattern, categoryId, priority | `Rule[]` | FR-5.2, FR-5.4 |
-| `GET /budgets` · `POST /budgets` | categoryId, amountMinor, period | `Budget[]` | FR-5.3 |
-| `GET /reports/daily` | `?date` | `DailyReport` | FR-4.1 |
-| `GET /reports/weekly` | `?weekOf` | `WeeklyReport` | FR-4.2 |
-| `GET /reports/monthly` | `?month` | `MonthlyReport` | FR-4.3, FR-4.4 |
-| `GET /reports/net-worth-series` | from, to | `{ date, minor }[]` | FR-4.6 |
-| `GET /export` | — | Full JSON dump | FR-7.4 |
-| `DELETE /me` | password | 204 | FR-7.5 |
-| `POST /ingest` | messages[], `Idempotency-Key` | `{ received, new, parsed, needsReview }` | FR-8.1, FR-8.2 |
-| `GET /review` | — | `RawMessage[]` | FR-8.4 |
-| `POST /review/:id/resolve` | amount, direction, accountId, categoryId | `Transaction` | FR-8.4 |
-| `POST /reprocess` | — | `{ reparsed, stillFailing }` | FR-8.5 |
-| `GET /health` | — | `{ status, uptime, version }` | liveness, no auth |
-| `GET /ready` | — | `{ status }` or 503 | readiness, no auth |
+| Method & path                    | Body / query                                      | Returns                                              | Serves             |
+| -------------------------------- | ------------------------------------------------- | ---------------------------------------------------- | ------------------ |
+| `POST /auth/register`            | email, password                                   | User, sets refresh cookie                            | FR-7.1, FR-1.1     |
+| `POST /auth/login`               | email, password                                   | `{ accessToken }`, sets cookie                       | FR-7.1             |
+| `POST /auth/refresh`             | —                                                 | `{ accessToken }`, rotates cookie                    | FR-7.2             |
+| `POST /auth/logout`              | —                                                 | 204                                                  | FR-7.2             |
+| `GET /accounts`                  | `?includeArchived`                                | `Account[]` with balances                            | FR-1.2, FR-3.1     |
+| `POST /accounts`                 | name, type, isSavings                             | `Account`                                            | FR-1.2, FR-1.5     |
+| `PATCH /accounts/:id`            | name, isArchived                                  | `Account`                                            | FR-1.4             |
+| `GET /accounts/:id/balance`      | `?asOf`                                           | `{ balanceMinor, asOf }`                             | FR-3.1, FR-3.3     |
+| `POST /accounts/:id/count`       | countedMinor                                      | `{ differenceMinor, adjustmentId }`                  | FR-6.1–6.3         |
+| `GET /net-worth`                 | `?asOf`                                           | `{ netMinor, liquidMinor, savingsMinor, owedMinor }` | FR-3.2, FR-3.4     |
+| `POST /transactions`             | `CreateTransaction`                               | `Transaction`                                        | FR-2.1–2.7         |
+| `GET /transactions`              | from, to, accountId, categoryId, q, cursor, limit | `Page<Transaction>`                                  | FR-2.*             |
+| `GET /transactions/:id`          | —                                                 | `Transaction`                                        | FR-2.*             |
+| `PATCH /transactions/:id`        | description, categoryId, note                     | `Transaction`                                        | FR-2.9             |
+| `POST /transactions/:id/reverse` | —                                                 | `Transaction` (the mirror)                           | FR-2.8             |
+| `GET /categories`                | —                                                 | `Category[]`                                         | FR-5.1             |
+| `POST /categories`               | name, kind, parentId                              | `Category`                                           | FR-5.1             |
+| `PATCH /categories/:id`          | name, isArchived                                  | `Category`                                           | FR-5.1             |
+| `GET /rules` · `POST /rules`     | pattern, categoryId, priority                     | `Rule[]`                                             | FR-5.2, FR-5.4     |
+| `GET /budgets` · `POST /budgets` | categoryId, amountMinor, period, carryForward     | `Budget[]`                                           | FR-5.3, 5.6, 5.7   |
+| `GET /me` · `PATCH /me`          | timezone, budgetCycleStartDay, yearStartMonth, settings | `Me`                                           | FR-10.1, FR-11.7   |
+| `GET /reports/daily`             | `?date`                                           | `DailyReport`                                        | FR-4.1             |
+| `GET /reports/weekly`            | `?weekOf`                                         | `WeeklyReport`                                       | FR-4.2             |
+| `GET /reports/monthly`           | `?month`                                          | `MonthlyReport`                                      | FR-4.3, FR-4.4     |
+| `GET /reports/net-worth-series`  | from, to                                          | `{ date, minor }[]`                                  | FR-4.6             |
+| `GET /reports/income-history`    | categoryId, from, to                              | `{ month, minor }[]`                                 | FR-4.7             |
+| `GET /reports/yearly`            | `?planYear`                                       | `YearlyReport`                                       | FR-4.8             |
+| `GET /plan` · `POST /plan/items` | `?planYear` · `PlanItem` without id               | `PlanItemStatus[]` · `PlanItem`                      | FR-11.3, FR-11.5   |
+| `PATCH /plan/items/:id` · `DELETE` | name, amountMinor, dueMonth, potAccountId       | `PlanItem` · 204                                     | FR-11.3            |
+| `GET /goals` · `POST /goals`     | accountId, name, targetMinor or monthsOfSpending  | `Goal[]` with progress                               | 17.4, FR-11.6      |
+| `GET /schedules` · `POST /schedules` | `Schedule` without id                         | `Schedule[]` · `Schedule`                            | FR-12.1            |
+| `GET /schedules/due`             | —                                                 | `{ schedule, dueOn }[]`                              | FR-12.2            |
+| `POST /schedules/:id/confirm`    | dueOn, amountMinor?, `Idempotency-Key`            | `Transaction`                                        | FR-12.3            |
+| `POST /schedules/:id/skip`       | dueOn                                             | `Schedule`                                           | FR-12.3            |
+| `GET /export`                    | —                                                 | Full JSON dump                                       | FR-7.4             |
+| `DELETE /me`                     | password                                          | 204                                                  | FR-7.5             |
+| `POST /ingest`                   | messages[], `Idempotency-Key`                     | `{ received, new, parsed, needsReview }`             | FR-8.1, FR-8.2     |
+| `GET /review`                    | —                                                 | `RawMessage[]`                                       | FR-8.4             |
+| `POST /review/:id/resolve`       | amount, direction, accountId, categoryId          | `Transaction`                                        | FR-8.4             |
+| `POST /reprocess`                | —                                                 | `{ reparsed, stillFailing }`                         | FR-8.5             |
+| `GET /health`                    | —                                                 | `{ status, uptime, version }`                        | liveness, no auth  |
+| `GET /ready`                     | —                                                 | `{ status }` or 503                                  | readiness, no auth |
 
 ---
 
@@ -203,13 +264,13 @@ import { z } from "zod";
 
 export const legSchema = z.object({
   accountId: z.uuid(),
-  amountMinor: z.int(),        // may be negative; 0 is rejected
+  amountMinor: z.int(), // may be negative; 0 is rejected
 });
 
 /** FR-2.1 to FR-2.7. The API validates; the domain enforces BR-1. */
 export const createTransactionSchema = z
   .object({
-    id: z.uuid().optional(),   // client-generated when offline (FR-9.3)
+    id: z.uuid().optional(), // client-generated when offline (FR-9.3)
     occurredAt: z.iso.datetime(),
     description: z.string().min(1).max(200),
     kind: z.enum(["expense", "income", "transfer", "adjustment"]),
@@ -218,7 +279,7 @@ export const createTransactionSchema = z
     legs: z.array(legSchema).min(2).max(20),
   })
   .refine((t) => t.legs.reduce((s, l) => s + l.amountMinor, 0) === 0, {
-    message: "legs must sum to zero",          // BR-1
+    message: "legs must sum to zero", // BR-1
     path: ["legs"],
   })
   .refine((t) => new Set(t.legs.map((l) => l.accountId)).size === t.legs.length, {
@@ -257,6 +318,11 @@ export type CreateAccount = z.infer<typeof createAccountSchema>;
 export type ListQuery = z.infer<typeof listTransactionsSchema>;
 ```
 
+**No endpoint for pots or bonus splits (FR-11.2, FR-11.4).** Filling a pot is a
+`transfer`; splitting a bonus is one `income` transaction with a leg per pot. Both go
+through `POST /transactions`. The ledger already knows how to do this — a new endpoint
+would be a second, untested way to move money.
+
 **Idempotent create (FR-9.3).** When `id` is supplied and already exists for that user,
 the server returns the existing transaction rather than erroring. This is what makes the
 offline outbox safe to retry forever.
@@ -274,10 +340,11 @@ export type CategoryLine = {
   categoryId: string;
   name: string;
   minor: number;
-  deltaVsPrevious: number | null;   // FR-4.3
+  deltaVsPrevious: number | null; // FR-4.3
 };
 
-export type DailyReport = {          // FR-4.1
+export type DailyReport = {
+  // FR-4.1
   date: string;
   spentMinor: number;
   byCategory: CategoryLine[];
@@ -287,19 +354,21 @@ export type DailyReport = {          // FR-4.1
   monthPacePercent: number;
 };
 
-export type WeeklyReport = {         // FR-4.2
+export type WeeklyReport = {
+  // FR-4.2
   from: string;
-  to: string;                        // Saturday to Friday
+  to: string; // Saturday to Friday
   spentMinor: number;
   fourWeekAverageMinor: number;
   earnedMinor: number;
   byCategory: CategoryLine[];
   daysWithNoEntries: number;
-  cashDriftMinor: number;            // FR-6.4
+  cashDriftMinor: number; // FR-6.4
 };
 
-export type MonthlyReport = {        // FR-4.3, FR-4.4
-  cycleFrom: string;                 // respects budgetCycleStartDay
+export type MonthlyReport = {
+  // FR-4.3, FR-4.4
+  cycleFrom: string; // respects budgetCycleStartDay
   cycleTo: string;
   incomeBySource: CategoryLine[];
   expenseByCategory: CategoryLine[];
@@ -309,8 +378,21 @@ export type MonthlyReport = {        // FR-4.3, FR-4.4
   netWorthClosingMinor: number;
   liquidMinor: number;
   savingsMinor: number;
-  unaccountedMinor: number;          // FR-6.4
+  unaccountedMinor: number; // FR-6.4
   budgets: { categoryId: string; budgetMinor: number; spentMinor: number }[];
+};
+```
+
+```ts
+export type YearlyReport = {
+  // FR-4.8
+  currency: Currency; // S4
+  planYear: number;
+  from: string;
+  to: string; // respects yearStartMonth (FR-11.7)
+  months: { month: string; incomeMinor: number; expenseMinor: number; savedMinor: number }[];
+  plan: PlanItemStatus[];
+  yearlyBudgets: { categoryId: string; budgetMinor: number; spentMinor: number }[];
 };
 ```
 
@@ -324,8 +406,12 @@ If it does not hold, a query is wrong.
 
 Three layers. Each may only talk to the one below it.
 
+From Phase 21 the top layer is NestJS controllers, pipes and guards instead of Express
+routes and middleware. Nothing below it changes — that is the test of this design
+(`adr/0001`).
+
 ```
-http/          knows Express
+http/          knows Express (Phase 21: NestJS)
   │            passes userId + validated input, never req or res
   ▼
 services/      knows nothing about HTTP
@@ -387,19 +473,26 @@ export const qk = {
   budgets: (month: string) => ["budgets", month] as const,
   report: (kind: "daily" | "weekly" | "monthly", at: string) => ["report", kind, at] as const,
   review: ["review"] as const,
+  plan: (planYear: number) => ["plan", planYear] as const,
+  goals: ["goals"] as const,
+  schedules: ["schedules"] as const,
+  schedulesDue: ["schedules", "due"] as const,
 };
 ```
 
 After a write, invalidate exactly these:
 
-| Action | Invalidate |
-| --- | --- |
-| `createTransaction` | accounts, netWorth, transactions, report |
+| Action               | Invalidate                               |
+| -------------------- | ---------------------------------------- |
+| `createTransaction`  | accounts, netWorth, transactions, report |
 | `reverseTransaction` | accounts, netWorth, transactions, report |
-| `patchTransaction` | transactions, transaction(id), report |
-| `createAccount` | accounts |
-| `countCash` | accounts, netWorth, transactions, report |
-| `resolveReview` | review, transactions, accounts, netWorth |
+| `patchTransaction`   | transactions, transaction(id), report    |
+| `createAccount`      | accounts                                 |
+| `countCash`          | accounts, netWorth, transactions, report |
+| `resolveReview`      | review, transactions, accounts, netWorth |
+| `confirmSchedule`    | schedulesDue, schedules, accounts, netWorth, transactions, report, plan |
+| `savePlanItem`       | plan                                     |
+| `patchMe`            | me, report, plan (cycle or year start may have moved) |
 
 `patchTransaction` deliberately does not invalidate balances: BR-4 means money cannot
 have changed.
@@ -417,11 +510,11 @@ export type SyncState = "pending" | "synced" | "rejected";
 
 export type LocalTransaction = Transaction & {
   syncState: SyncState;
-  error?: string;          // set when rejected, shown to the user (FR-9.4)
+  error?: string; // set when rejected, shown to the user (FR-9.4)
 };
 
 export type OutboxItem = {
-  id: string;              // the transaction id — client generated (FR-9.3)
+  id: string; // the transaction id — client generated (FR-9.3)
   method: "POST" | "PATCH";
   path: string;
   body: unknown;
@@ -456,7 +549,11 @@ users ──┬── account ──── ledger_entry ──── transaction
         ├── refresh_token                        │
         ├── device_token ─── raw_message ────────┘  (source_message_id)
         ├── balance_assertion
-        └── savings_goal
+        ├── savings_goal
+        ├── plan_item          FR-11.3
+        └── schedule           FR-12.1
+
+account.parent_id → account     FR-11.1 pots, one level deep
 
 daily_account_balance    rollup, rebuildable from ledger_entry
 parser_template          data, not code — versioned regexes
@@ -464,14 +561,17 @@ parser_template          data, not code — versioned regexes
 
 Constraints that carry a rule:
 
-| Constraint | Enforces |
-| --- | --- |
-| deferred trigger `ledger_balanced` on `ledger_entry` | BR-1, checked at COMMIT |
-| `UNIQUE(account.user_id, name)` | FR-1.5 |
-| `UNIQUE(transaction.source_message_id)` | FR-8.2, and makes reprocessing safe |
-| `UNIQUE(raw_message.user_id, content_hash)` | FR-8.2 |
-| `UNIQUE(transaction.user_id, provider_txn_id)` | FR-8.2 |
-| every FK to `users.id` is `ON DELETE CASCADE` | FR-7.5 |
+| Constraint                                           | Enforces                            |
+| ---------------------------------------------------- | ----------------------------------- |
+| deferred trigger `ledger_balanced` on `ledger_entry` | BR-1, checked at COMMIT             |
+| `UNIQUE(account.user_id, name)`                      | FR-1.5                              |
+| `UNIQUE(transaction.source_message_id)`              | FR-8.2, and makes reprocessing safe |
+| `UNIQUE(raw_message.user_id, content_hash)`          | FR-8.2                              |
+| `UNIQUE(transaction.user_id, provider_txn_id)`       | FR-8.2                              |
+| every FK to `users.id` is `ON DELETE CASCADE`        | FR-7.5                              |
+| `CHECK (year_start_month BETWEEN 1 AND 12)` on users | FR-11.7                             |
+| trigger: a pot's parent is an asset with no parent, same user | FR-11.1                    |
+| `UNIQUE(transaction.user_id, schedule_id, due_on)`   | FR-12.3 — confirming twice posts once |
 
 ---
 

@@ -2,7 +2,7 @@
 
 **Duration:** 4 evenings · **Week 13** · **9 steps**
 
-Every push gets linted, typechecked and tested automatically. Every merge to main deploys itself. You stop being the build server.
+CI has checked every pull request since step 1.12. This phase makes it fast and complete, then adds deploy on merge, so you stop being the build server.
 
 **Done when:** A pull request with a failing test cannot be merged, and a merge to main puts the new version live without you touching a terminal.
 
@@ -10,80 +10,51 @@ Every push gets linted, typechecked and tested automatically. Every merge to mai
 
 ---
 
-## 12.1 Add the lint and typecheck workflow
+## 12.1 Review the CI you started in 1.12
 
-**Why:** The cheapest checks run first. No point running tests on code that does not compile.
+**Why:** Lint and typecheck have run on every pull request since Phase 1. This phase adds the rest.
 
-**Learn this:** A workflow is a YAML file in `.github/workflows/`. It runs on a fresh virtual machine that knows nothing — so every step must be explicit, including installing pnpm.
-
-**File:** `.github/workflows/ci.yml`
-
-```yaml
-name: CI
-
-on:
-  pull_request:
-  push:
-    branches: [main]
-
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
-```
-
-**Check it works:** Open a PR with an unused variable — the check fails and the PR shows a red cross
-
-**Read:** https://docs.github.com/en/actions/writing-workflows/quickstart
+**Check it works:** The last few merged pull requests all show the `check` job green
 
 ---
 
 ## 12.2 Run the tests with a real PostgreSQL
 
-**Why:** Your repository tests need a database. GitHub gives you one for free as a service container.
+**Why:** Since 5.1, `pnpm test` runs inside the `check` job and starts PostgreSQL with Testcontainers. A service container is faster: move `pnpm test` out of `check` into this job.
 
 **Learn this:** A service container runs alongside your job on the same network. It is the CI equivalent of Docker Compose, and it is why you do not need Testcontainers here — though Testcontainers also works, just slower.
 
 **File:** `.github/workflows/ci.yml` (add this job)
 
 ```yaml
-  test:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: ledger
-          POSTGRES_PASSWORD: ledger
-          POSTGRES_DB: ledger_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      DATABASE_URL: postgres://ledger:ledger@localhost:5432/ledger_test
-      JWT_SECRET: test-secret-not-real
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @ledger/api migrate
-      - run: pnpm test
+test:
+  runs-on: ubuntu-latest
+  services:
+    postgres:
+      image: postgres:17-alpine
+      env:
+        POSTGRES_USER: ledger
+        POSTGRES_PASSWORD: ledger
+        POSTGRES_DB: ledger_test
+      ports: ["5432:5432"]
+      options: >-
+        --health-cmd pg_isready
+        --health-interval 5s
+        --health-timeout 5s
+        --health-retries 10
+  env:
+    DATABASE_URL: postgres://ledger:ledger@localhost:5432/ledger_test
+    JWT_SECRET: test-secret-not-real
+  steps:
+    - uses: actions/checkout@v4
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile
+    - run: pnpm --filter @ledger/api migrate
+    - run: pnpm test
 ```
 
 **Check it works:** The test job goes green and the log shows your migrations running against the service container
@@ -118,41 +89,29 @@ total      under 3 minutes
 **File:** `.github/workflows/ci.yml` (add this job)
 
 ```yaml
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: docker build -f apps/api/Dockerfile -t ledger-api .
+build:
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v4
+      with: { node-version: 22, cache: pnpm }
+    - run: pnpm install --frozen-lockfile
+    - run: pnpm build
+    - run: docker build -f apps/api/Dockerfile -t ledger-api .
 ```
 
 **Check it works:** The build job passes, and breaking a type in the web app makes it fail
 
 ---
 
-## 12.5 Protect the main branch
+## 12.5 Require the new checks too
 
-**Why:** CI that you can merge past is decoration. This is the step that makes it real.
+**Why:** Branch protection from 1.13 only requires `check`. A failing `test` or `build` job must also block a merge.
 
-**Learn this:** Even working alone, use pull requests. It forces a moment of review, gives you a place to write down why a change exists, and makes reverting a single click.
+**Where:** GitHub → Settings → Branches → edit the `main` rule → required checks: `check`, `test`, `build`, and tick "Require branches to be up to date before merging"
 
-**Where:** GitHub → Settings → Branches → Add rule
-
-```
-Branch name pattern:    main
-
-☑ Require a pull request before merging
-☑ Require status checks to pass
-    required checks:  check, test, build
-☑ Require branches to be up to date before merging
-☑ Do not allow bypassing the above settings
-```
-
-**Check it works:** Pushing straight to main is refused. A PR with a failing check cannot be merged
+**Check it works:** A pull request with a failing test cannot be merged
 
 ---
 

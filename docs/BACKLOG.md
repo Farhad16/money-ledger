@@ -21,6 +21,7 @@ Sizes assume evenings of 2 hours: **S** = 2–3, **M** = 4–6, **L** = 8+.
 ## Near term — do these first, in this order
 
 ### B1 · Make it slow, then make it fast
+
 **Size M · after Phase 9 · no seam needed**
 
 Write a seed script that generates five years of realistic data: 100,000 transactions,
@@ -40,6 +41,7 @@ interview answer.
 ---
 
 ### B2 · Job queue (pg-boss)
+
 **Size M · after B1 · seam S2**
 
 Replace `node-cron` with a real queue. pg-boss runs on PostgreSQL — no Redis, no extra
@@ -58,6 +60,7 @@ change instead of a refactor.
 ---
 
 ### B3 · Telegram bot as an input channel
+
 **Size M · after B2 · seam S3**
 
 Text `250 food` to a bot and it is logged. No app to open, works on any phone.
@@ -77,6 +80,7 @@ ingest pipeline instead of needing a parallel one.
 ## Medium term
 
 ### B4 · CSV and bank statement import
+
 **Size L · after B2 · no seam needed**
 
 Upload a bank statement, match it against what is already recorded, import the rest.
@@ -91,6 +95,7 @@ scale — which is the genuinely hard part.
 ---
 
 ### B5 · Email reports and budget alerts
+
 **Size M · after B2 · no seam needed**
 
 The weekly report in your inbox on Saturday morning. An alert when a category budget is
@@ -106,6 +111,7 @@ email twice.
 ---
 
 ### B6 · Multi-currency
+
 **Size L · after B1 · seams S1, S4**
 
 Hold accounts in more than one currency, with a reporting currency and exchange rates.
@@ -117,7 +123,7 @@ technically interesting accounting problem in the whole project.
 revaluation of foreign balances, rate caching, and why a report must declare both its
 currency and the rate date it used.
 
-**The hard idea:** a transaction can only balance *within* one currency. Converting BDT
+**The hard idea:** a transaction can only balance _within_ one currency. Converting BDT
 to USD means two legs in BDT and two in USD, balanced separately through a clearing
 account.
 
@@ -127,6 +133,7 @@ account.
 ---
 
 ### B7 · Receipt photos
+
 **Size M · anytime after Phase 8 · no seam needed**
 
 Attach a photo to a transaction. Useful for warranties, reimbursements and anything you
@@ -138,6 +145,7 @@ compression, per-user quotas, and cleaning up orphaned files.
 ---
 
 ### B8 · Full-text search
+
 **Size S · anytime after Phase 8 · no seam needed**
 
 "Where did all the money for that wedding go?"
@@ -155,6 +163,7 @@ without changing the API contract.
 ## Long term — only if you still want them
 
 ### B9 · Household accounts
+
 **Size L · after everything above · already seamed**
 
 Shared accounts with roles: owner, member, viewer. Invitations by email.
@@ -162,8 +171,8 @@ Shared accounts with roles: owner, member, viewer. Invitations by email.
 **Why:** the single best resume feature on this list. Multi-tenancy, roles and
 invitations are what real B2B software is made of.
 
-**Teaches:** a genuine architectural migration — rows move from belonging to a *user* to
-belonging to a *household* — with a backfill and zero downtime.
+**Teaches:** a genuine architectural migration — rows move from belonging to a _user_ to
+belonging to a _household_ — with a backfill and zero downtime.
 
 **Already seamed:** every query goes through a repository with `userId` first, so this
 becomes a rename in one layer rather than a hunt across the codebase.
@@ -173,6 +182,7 @@ Detailed steps already exist in `phases/phase-17-advanced.md` step 17.7.
 ---
 
 ### B10 · Realtime sync across devices
+
 **Size M · after B2 · no seam needed**
 
 Phone and laptop open at once, both current.
@@ -186,6 +196,7 @@ covers the real need. Build it only if you want realtime on your CV.
 ---
 
 ### B11 · Public API and webhooks
+
 **Size M · after B2 · no seam needed**
 
 API keys, per-key rate limits, outbound webhooks with signatures and retries. Lets you
@@ -197,19 +208,30 @@ exponential backoff, signature schemes, and webhook idempotency from the sender'
 ---
 
 ### B12 · Caching layer
+
 **Size S · only when B1 proves it is needed**
 
 **Do not build this speculatively.** Add it only when B1 shows you a query you cannot
 make fast enough with an index and a rollup.
 
-**Teaches:** the most useful lesson on this list — *do not cache until you have measured
-the need.* Adding Redis to an app that does not need it is the most common way junior
+**Teaches:** the most useful lesson on this list — _do not cache until you have measured
+the need._ Adding Redis to an app that does not need it is the most common way junior
 backend engineers make a system worse.
 
 If it turns out you do need it, the answer is probably still a PostgreSQL table, not
 Redis.
 
 ---
+
+## Moved into the plan (2026-12-11)
+
+These were requests that became phases. See `adr/0003` and `adr/0004`.
+
+- **Yearly planning, pots, bonus split, scheduled entries, Bangla** → Phase 20
+- **NestJS** → Phase 21
+- **Own server, Nginx, TLS** → Phase 22
+- **Load balancing, Redis, worker process** → Phase 23. B12 still applies: measure before caching
+- **Terraform, Kubernetes, Helm** → Phase 24, as a learning phase
 
 ## Not doing
 
@@ -220,6 +242,8 @@ Kept here so the decision is not re-argued. See `SPEC.md` §2.
 - **AI categorisation** — rules plus your corrections are enough and cost nothing to run
 - **A native rewrite** — a PWA, optionally wrapped in Capacitor, is enough
 - **Social features of any kind** — sharing, leaderboards, streaks
+- **Microservices** — the ledger needs one database transaction (BR-1). See `adr/0004`
+- **Subscription plans** — no customers, no payments
 - **Monetising the personal version** — the category is where apps go to die. If revenue
   ever becomes the goal, point the ledger engine at small-business credit tracking
   instead, and accept that the next year is sales rather than code

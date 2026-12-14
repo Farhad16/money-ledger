@@ -62,7 +62,7 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
   },
   server: {
-    androidScheme: "https",   // required for cookies to behave normally
+    androidScheme: "https", // required for cookies to behave normally
   },
 };
 
@@ -162,7 +162,7 @@ App.addListener("appStateChange", async ({ isActive }) => {
     setLocked(true);
     await BiometricAuth.authenticate({
       reason: "Unlock your ledger",
-      allowDeviceCredential: true,   // PIN fallback if no fingerprint
+      allowDeviceCredential: true, // PIN fallback if no fingerprint
     });
     setLocked(false);
   }

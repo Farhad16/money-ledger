@@ -21,15 +21,16 @@ The original hard problem, attempted only now that everything under it is solid.
 **File:** `apps/api/migrations/010_raw_message.ts`
 
 ```ts
-await db.schema.createTable("raw_message")
-  .addColumn("id", "uuid", c => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
-  .addColumn("user_id", "uuid", c => c.notNull().references("users.id").onDelete("cascade"))
-  .addColumn("source", "text", c => c.notNull().defaultTo("sms"))
-  .addColumn("sender", "text", c => c.notNull())
-  .addColumn("body", "text", c => c.notNull())      // verbatim, never edited
-  .addColumn("received_at", "timestamptz", c => c.notNull())
-  .addColumn("content_hash", "text", c => c.notNull())
-  .addColumn("status", "text", c => c.notNull().defaultTo("pending"))
+await db.schema
+  .createTable("raw_message")
+  .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
+  .addColumn("user_id", "uuid", (c) => c.notNull().references("users.id").onDelete("cascade"))
+  .addColumn("source", "text", (c) => c.notNull().defaultTo("sms"))
+  .addColumn("sender", "text", (c) => c.notNull())
+  .addColumn("body", "text", (c) => c.notNull()) // verbatim, never edited
+  .addColumn("received_at", "timestamptz", (c) => c.notNull())
+  .addColumn("content_hash", "text", (c) => c.notNull())
+  .addColumn("status", "text", (c) => c.notNull().defaultTo("pending"))
   .addUniqueConstraint("raw_message_hash_uq", ["user_id", "content_hash"])
   .execute();
 
@@ -62,13 +63,16 @@ parsed by Telegram templates instead of being tried against bKash regexes.
 async function issue(userId: string, label: string) {
   const token = randomBytes(32).toString("base64url");
 
-  await db.insertInto("device_token").values({
-    user_id: userId,
-    label,
-    token_hash: createHash("sha256").update(token).digest("hex"),
-  }).execute();
+  await db
+    .insertInto("device_token")
+    .values({
+      user_id: userId,
+      label,
+      token_hash: createHash("sha256").update(token).digest("hex"),
+    })
+    .execute();
 
-  return token;   // shown once, never retrievable again
+  return token; // shown once, never retrievable again
 }
 ```
 
@@ -92,9 +96,15 @@ ingestRoutes.post("/", requireDevice, async (req, res) => {
     const hash = sha256(`${m.sender}|${m.body}|${minuteOf(m.receivedAt)}`);
 
     // store first, parse second: a parser bug must never lose the message
-    const inserted = await db.insertInto("raw_message")
-      .values({ user_id: req.userId, sender: m.sender, body: m.body,
-                received_at: m.receivedAt, content_hash: hash })
+    const inserted = await db
+      .insertInto("raw_message")
+      .values({
+        user_id: req.userId,
+        sender: m.sender,
+        body: m.body,
+        received_at: m.receivedAt,
+        content_hash: hash,
+      })
       .onConflict((oc) => oc.columns(["user_id", "content_hash"]).doNothing())
       .returning("id")
       .executeTakeFirst();
@@ -102,7 +112,7 @@ ingestRoutes.post("/", requireDevice, async (req, res) => {
     if (inserted) results.push(await parseAndPost(req.userId, inserted.id));
   }
 
-  res.json({ data: summarise(results) });   // always 200, duplicates are normal
+  res.json({ data: summarise(results) }); // always 200, duplicates are normal
 });
 ```
 
@@ -119,15 +129,16 @@ ingestRoutes.post("/", requireDevice, async (req, res) => {
 **File:** `apps/api/migrations/011_parser_template.ts`
 
 ```ts
-await db.schema.createTable("parser_template")
-  .addColumn("id", "uuid", c => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
-  .addColumn("provider", "text", c => c.notNull())        // bkash | nagad | dbbl
-  .addColumn("version", "integer", c => c.notNull())
-  .addColumn("sender_pattern", "text", c => c.notNull())
-  .addColumn("body_regex", "text", c => c.notNull())
-  .addColumn("field_map", "jsonb", c => c.notNull())
-  .addColumn("txn_kind", "text", c => c.notNull())
-  .addColumn("is_active", "boolean", c => c.notNull().defaultTo(true))
+await db.schema
+  .createTable("parser_template")
+  .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
+  .addColumn("provider", "text", (c) => c.notNull()) // bkash | nagad | dbbl
+  .addColumn("version", "integer", (c) => c.notNull())
+  .addColumn("sender_pattern", "text", (c) => c.notNull())
+  .addColumn("body_regex", "text", (c) => c.notNull())
+  .addColumn("field_map", "jsonb", (c) => c.notNull())
+  .addColumn("txn_kind", "text", (c) => c.notNull())
+  .addColumn("is_active", "boolean", (c) => c.notNull().defaultTo(true))
   .execute();
 ```
 

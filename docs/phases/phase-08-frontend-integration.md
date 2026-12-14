@@ -1,14 +1,73 @@
 # Phase 8 — Frontend and Backend Together
 
-**Duration:** 6 evenings · **Week 8–9** · **12 steps**
+> **Being replaced by feature files.** After the foundation (Phases 0–5) the app is built
+> one feature at a time — see [`docs/features/README.md`](../features/README.md), which
+> lists which feature takes over which step here. Steps already moved: 8.0–8.2 → Feature 01; 8.3–8.6 → Feature 04.
+> Steps not yet moved: build from this file until their feature is written.
+
+**Duration:** 6–7 evenings · **Week 8–9** · **13 steps**
 
 The milestone phase. At the end of this you stop building a tutorial and start using your own app for real money.
 
 **Done when:** You log a real expense on your phone, see your real balances, and keep using it for two weeks before writing another line of code.
 
-**Implements:** FR-2.10, FR-3.1, FR-3.2, FR-3.4, FR-7.1, FR-7.2, NFR-7
+**Implements:** FR-2.10, FR-3.1, FR-3.2, FR-3.4, FR-7.1, FR-7.2, NFR-7, NFR-9 (seam S6)
 
-**Tools introduced:** react-hook-form, @hookform/resolvers, typed fetch client
+**Tools introduced:** i18next, react-i18next, react-hook-form, @hookform/resolvers, typed fetch client
+
+---
+
+## 8.0 Route every string through translations, before the first screen
+
+**Why:** Seam S6. Adding Bangla after twelve screens means editing all twelve. Adding the
+`t()` call now costs an hour, and Bangla becomes a translation job in Phase 20 instead of
+a refactor.
+
+**Learn this:** A translation key (`"accounts.title"`) is an id for a sentence. Each
+language file maps the same keys to its own text. The component asks for the key; the
+library returns the text for the current language. Interface text is translated; the
+user's own data (account and category names) never is — FR-10.5.
+
+```bash
+pnpm --filter @ledger/web add i18next react-i18next
+```
+
+**File:** `apps/web/src/i18n/en.json` — and `bn.json`, a copy for now
+
+```json
+{
+  "common": { "save": "Save", "cancel": "Cancel", "loading": "Loading…" },
+  "nav": { "home": "Home", "accounts": "Accounts", "transactions": "Transactions" },
+  "errors": { "not_found": "Not found", "validation_failed": "Please check the form", "internal": "Something went wrong" }
+}
+```
+
+**File:** `apps/web/src/i18n/index.ts` — the code in `SEAMS.md` S6, plus:
+
+```ts
+const saved = localStorage.getItem("lang");
+i18n.changeLanguage(saved === "bn" ? "bn" : "en");
+i18n.on("languageChanged", (lng) => {
+  localStorage.setItem("lang", lng);
+  document.documentElement.lang = lng; // screen readers and fonts use this
+});
+```
+
+Import it once at the top of `main.tsx`: `import "./i18n";`. Add a small EN | বাং toggle
+to the layout shell that calls `i18n.changeLanguage(...)`. Saving the choice to your
+profile (FR-10.1) comes in Phase 20; `localStorage` is enough until then.
+
+**Rules for every later step in this phase:**
+
+- No visible English text in a `.tsx` file. Use `t("…")`.
+- API errors show ``t(`errors.${code}`)``, never the server's `message`.
+- Money and dates never go through `t()` — they go through step 8.11's formatter.
+
+**Check it works:** Change one value in `bn.json`, press the toggle, and that text
+changes without a reload. `grep -rn '>[A-Z][a-z]' apps/web/src --include=*.tsx` finds no
+hard-coded words
+
+**Read:** https://react.i18next.com/latest/using-with-hooks
 
 ---
 
@@ -25,10 +84,17 @@ import { env } from "@/env";
 import type { Ok, Err } from "@ledger/shared";
 
 let accessToken: string | null = null;
-export const setAccessToken = (t: string | null) => { accessToken = t; };
+export const setAccessToken = (t: string | null) => {
+  accessToken = t;
+};
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string, readonly details?: unknown) {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly details?: unknown,
+  ) {
     super(message);
   }
 }
@@ -161,10 +227,12 @@ async function withRefresh<T>(call: () => Promise<T>): Promise<T> {
 
     refreshing ??= api<{ accessToken: string }>("/auth/refresh", { method: "POST" })
       .then(({ accessToken }) => setAccessToken(accessToken))
-      .finally(() => { refreshing = null; });
+      .finally(() => {
+        refreshing = null;
+      });
 
-    await refreshing;      // concurrent 401s share one refresh
-    return call();         // retry exactly once
+    await refreshing; // concurrent 401s share one refresh
+    return call(); // retry exactly once
   }
 }
 ```
@@ -208,8 +276,8 @@ Owed
 // user picks: amount, category, which account paid
 // the form builds:
 const legs = [
-  { accountId: categoryAccountId, amountMinor: amount },   // expense up
-  { accountId: paidFromId,        amountMinor: -amount },  // asset down
+  { accountId: categoryAccountId, amountMinor: amount }, // expense up
+  { accountId: paidFromId, amountMinor: -amount }, // asset down
 ];
 
 const form = useForm({ resolver: zodResolver(createTransactionSchema) });
@@ -273,6 +341,10 @@ export const useTransactions = (filters: ListFilters) =>
 **Why:** Money shown inconsistently looks broken and makes you distrust your own app.
 
 **Learn this:** Minor units enter, a string leaves, and the sign is coloured. Never format money inline in a component — one function, imported everywhere.
+
+The formatter takes the current language: `bn-BD` for Bangla (১,০০,০০০.০০৳, lakh grouping),
+your chosen English locale otherwise. Get it from `useTranslation().i18n.language`. This
+is the only place that maps a language to an `Intl` locale (S6 rule 2).
 
 **File:** `apps/web/src/ui/Money.tsx`
 

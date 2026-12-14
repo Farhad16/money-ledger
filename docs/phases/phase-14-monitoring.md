@@ -45,7 +45,7 @@ export const log = {
 
 **Why:** Logging everything is the same as logging nothing — you will never find the line that matters.
 
-**Learn this:** Log the *decisions* and the *edges*: a request finished, money was posted, auth failed, a job ran. Never log inside a loop, and never log a whole request body.
+**Learn this:** Log the _decisions_ and the _edges_: a request finished, money was posted, auth failed, a job ran. Never log inside a loop, and never log a whole request body.
 
 ```
 error   something broke and a user noticed

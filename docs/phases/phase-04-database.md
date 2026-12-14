@@ -140,18 +140,59 @@ export async function down(db: Kysely<any>) {
 }
 ```
 
+**File:** `apps/api/src/db/migrate.ts`
+
+```ts
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Kysely } from "kysely";
+import { FileMigrationProvider, Migrator } from "kysely/migration"; // moved here in Kysely 0.29
+
+const migrationFolder = fileURLToPath(new URL("../../migrations", import.meta.url));
+
+/** Takes a db instead of reading config, so the tests in Feature 01 can reuse it. */
+export async function migrateToLatest(db: Kysely<any>): Promise<void> {
+  const migrator = new Migrator({
+    db,
+    provider: new FileMigrationProvider({ fs, path, migrationFolder }),
+  });
+  const { error, results } = await migrator.migrateToLatest();
+  for (const r of results ?? []) console.log(`${r.status}: ${r.migrationName}`);
+  if (error) throw error;
+}
+```
+
+**File:** `apps/api/src/db/migrate-cli.ts`
+
+```ts
+import { db } from "./index.js";
+import { migrateToLatest } from "./migrate.js";
+
+await migrateToLatest(db);
+await db.destroy();
+```
+
+**File:** `apps/api/package.json` — add to `scripts`
+
+```json
+"migrate": "tsx src/db/migrate-cli.ts"
+```
+
 ```bash
-# add a migrate script that runs Kysely's Migrator, then:
 pnpm --filter @ledger/api migrate
 ```
+
+> **Kysely 0.29:** older guides import `Migrator` from `"kysely"`. That is now a type
+> error — it lives in `"kysely/migration"`.
 
 **Check it works:** `\dt` in psql lists `users` and `kysely_migration`
 
 **Read:** https://kysely.dev/docs/migrations
 
 > **Seam S5 — the `settings` column.** See `docs/SEAMS.md`. Preferences go in `settings`
-> so you never write a migration for a toggle. Anything that changes *how money is
-> calculated* stays a real typed column — `timezone`, `budget_cycle_start_day` and
+> so you never write a migration for a toggle. Anything that changes _how money is
+> calculated_ stays a real typed column — `timezone`, `budget_cycle_start_day` and
 > `reporting_currency` are rules, not preferences, so they are columns with constraints.
 
 ---
@@ -189,15 +230,18 @@ drop table demo;
 # ADR 001: money is stored as BIGINT minor units
 
 ## Decision
+
 Every money column is `amount_minor BIGINT` plus `currency CHAR(3)`.
 1 BDT = 100 poisha, so 250.75 BDT is stored as 25075.
 
 ## Why
+
 - Floats cannot represent decimal fractions exactly.
 - JS numbers are safe up to 9,007,199,254,740,991 poisha. Far beyond need.
 - A currency column added later would be a painful migration. Add it now.
 
 ## Consequence
+
 Formatting happens only in the UI layer. No arithmetic on formatted strings.
 ```
 

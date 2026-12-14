@@ -16,14 +16,14 @@ The features that turn a correct ledger into something that tells you things. Bu
 
 **Learn this:** Score candidate pairs, auto-merge above a high threshold, and ask the user about the rest. Never auto-merge on a weak score — a wrong merge is harder to notice than a missed one.
 
-**File:** `apps/api/src/domain/transferMatch.ts`
+**File:** `packages/shared/src/domain/transferMatch.ts`
 
 ```ts
 // candidates: two transactions, opposite sign, different accounts, unmerged
 export function score(a: Txn, b: Txn): number {
   let s = 0;
   if (Math.abs(a.amount) === Math.abs(b.amount)) s += 0.5;
-  else if (withinPercent(a.amount, b.amount, 3)) s += 0.3;   // a fee was taken
+  else if (withinPercent(a.amount, b.amount, 3)) s += 0.3; // a fee was taken
 
   const minutes = Math.abs(a.at - b.at) / 60000;
   if (minutes <= 2) s += 0.3;
@@ -31,7 +31,7 @@ export function score(a: Txn, b: Txn): number {
   else if (minutes <= 60) s += 0.1;
 
   if (a.accountId !== b.accountId) s += 0.2;
-  return s;    // >= 0.9 auto-merge, 0.6-0.9 ask, below that leave alone
+  return s; // >= 0.9 auto-merge, 0.6-0.9 ask, below that leave alone
 }
 ```
 
@@ -113,6 +113,8 @@ savings_goal(id, user_id, account_id, name, target_minor, target_date)
 
 **Check it works:** A goal shows progress, the monthly amount needed, and whether you are ahead or behind
 
+**Later:** Phase 20 builds on this — pots (FR-11.1) give a goal its own account, and the emergency fund (FR-11.6) is a goal whose target follows your spending.
+
 ---
 
 ## 17.5 Recurring payment detection
@@ -121,7 +123,7 @@ savings_goal(id, user_id, account_id, name, target_minor, target_date)
 
 **Learn this:** Group by a signature — similar counterparty, similar amount — then look at the gaps between dates. Three occurrences roughly a month apart is a monthly series.
 
-**File:** `apps/api/src/domain/recurring.ts`
+**File:** `packages/shared/src/domain/recurring.ts`
 
 ```
 signature: normalised description + amount rounded to the nearest 50 taka
@@ -135,6 +137,8 @@ for each signature with 3 or more occurrences:
 ```
 
 **Check it works:** Your internet bill is detected after three months without you telling the app anything
+
+**Later:** Phase 20 lets you turn a detected series into a schedule with one tap (FR-12.4).
 
 ---
 
@@ -161,7 +165,7 @@ A single precise figure would be a lie.
 
 **Why:** The single best resume feature in the list. Multi-tenancy, roles and invitations are what real B2B software is made of.
 
-**Learn this:** This is a genuine architectural change — rows move from belonging to a *user* to belonging to a *household*, with users as members holding roles. Do it as a migration with a backfill, and do not attempt it until everything else is stable.
+**Learn this:** This is a genuine architectural change — rows move from belonging to a _user_ to belonging to a _household_, with users as members holding roles. Do it as a migration with a backfill, and do not attempt it until everything else is stable.
 
 ```
 household(id, name, created_at)
