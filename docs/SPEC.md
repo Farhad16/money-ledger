@@ -221,6 +221,7 @@ user. "Not yours" and "not there" must be indistinguishable.
 | FR-10.3 | Amount inputs accept Bangla digits.                                                          | Typing ৫০০ saves 50000 poisha                                        |
 | FR-10.4 | Dates and month names follow the language.                                                   | April 2027 shows as এপ্রিল ২০২৭ in Bangla                              |
 | FR-10.5 | Account and category names are the user's own text and are never translated.                 | A category named "Bazar" stays "Bazar" in both languages             |
+| FR-10.6 | **English is the default.** A new user, and every screen before login, starts in English; Bangla is one tap away and the choice is then saved (FR-10.1). | A fresh install opens in English; after switching to Bangla, the next login opens in Bangla |
 
 ### FR-11 Yearly planning
 

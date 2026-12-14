@@ -146,7 +146,7 @@ export type Me = {
   timezone: string; // rule-changing: real column
   budgetCycleStartDay: number; // rule-changing: real column
   yearStartMonth: number; // 1–12, rule-changing: real column (FR-11.7)
-  settings: UserSettings; // display-only: jsonb. settings.locale is "en" | "bn" (FR-10.1)
+  settings: UserSettings; // display-only: jsonb. settings.locale is "en" | "bn", default "en" (FR-10.1, FR-10.6)
 };
 ```
 

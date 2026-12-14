@@ -236,7 +236,7 @@ is otherwise a migration, a type change and a deploy.
 // packages/shared/src/types.ts
 
 export type UserSettings = {
-  locale?: "en" | "bn"; // FR-10.1. Display only, so it belongs here
+  locale?: "en" | "bn"; // FR-10.1. Missing means "en" (FR-10.6). Display only, so it belongs here
   defaultAccountId?: string;
   weekStartDay?: number; // 6 = Saturday. Bangladesh, not the world
   notifications?: { weeklyEmail?: boolean; budgetAlerts?: boolean };

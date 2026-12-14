@@ -26,9 +26,9 @@ Getting this right is the reason the project exists.
 
 | Tool       | Version |
 | ---------- | ------- |
-| Node       | 22.21.1 |
-| pnpm       | 11.4.0  |
-| Docker     | 29.4.0  |
+| Node       | 22.23.4 |
+| pnpm       | 10.12.4 |
+| Docker     | 29.8.2  |
 | Git        | 2.50.0  |
 | PostgreSQL | 17      |
 
