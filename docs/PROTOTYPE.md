@@ -138,7 +138,9 @@ Built from your own 20 plan rows (FR-13). The screens must:
 - Show **unassigned** live: "৳1,900 unassigned", "Every taka has a job" at ৳0, or
   "Over-allocated by ৳X".
 - Save for **this month only** or **this month and the default plan**.
-- **Move money** between lines with an amount and a note; no account balance changes.
+- **Move money** between any two lines, fund to fund included. The reason is required; Move
+  stays disabled until it is filled. No account balance changes (FR-13.10).
+- A **history** of this month's moves: date, from → to, amount, reason (FR-13.15).
 - On the first open of a month: December's summary, every line **below zero** with its
   note and a "cover it" choice (from next month's own line, from the buffer, or leave it as a
   minus), then **keep last month's plan / use the default / edit**. A food overspend paid

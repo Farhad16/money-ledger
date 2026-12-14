@@ -259,11 +259,12 @@ Every taka of income is given a job. A plan stores targets only (D6): what a lin
 | FR-13.7  | Every expense is drawn from one allocation line: by default the line its category belongs to, or any other line the user picks. | Food paid "from the buffer" lowers the buffer, not Food |
 | FR-13.8  | A line's **available** = carried in + allocated this month − used this month. Whatever is left **carries forward** to the next month, every month. Computed, never stored (D6). | Food ৳10,000, used ৳8,000: January's Food starts with ৳2,000 carried in |
 | FR-13.9  | A line can go below zero. The overspend is never hidden: it carries forward as a minus. The month-start check (FR-13.4) lists every negative line and offers to cover it from another line or from the new month's allocation. | Food −৳1,000 in December shows in the January check with "cover from…" |
-| FR-13.10 | Money can be **moved between lines** at any time. A move is a plan change with a date, an amount and a note, never a transaction. | Moving ৳1,000 from the buffer to Health changes both lines' available, and no balance |
+| FR-13.10 | Money can be **moved between any two lines**, fund to fund included, at any time. A **reason is required**. A move is a plan change, never a transaction: no account balance changes. | Moving ৳1,000 from the buffer to Health with the reason "Doctor visit" changes both lines' available, and no balance |
 | FR-13.11 | Each line has a **note** per month. Last month's notes show in the month-start check. | "Paid ৳1,000 of food by credit card" written in December shows on 1 January |
 | FR-13.12 | Funds are tracked without separate accounts. The dashboard shows the total held by all lines against the money in accounts; the rest is "money not in any line". Pots (FR-11.1) stay optional, for money kept physically apart. | All money in one bank account, yet Travel shows ৳20,000 and Emergency ৳72,000 |
 | FR-13.13 | A month that has ended is **read-only**. Only its notes can still be edited. | December's allocations cannot be changed in January |
 | FR-13.14 | The **dashboard** is the first screen: total money; unassigned; every line's allocated, used and available, by group; spent this week, month and year; lines at 90% or more and lines below zero marked. | Opening the app shows the dashboard, with Food at 91% in red |
+| FR-13.15 | Every move is kept in a **history**: date, from, to, amount and reason. It shows on the plan for the month and on each line. A move is never edited or deleted; a mistake is fixed by a move back, with its own reason. | The history lists "14 Dec · ৳1,000 · বাফার → স্বাস্থ্য ফান্ড · Doctor visit" |
 
 ### FR-14 Loans and money lent
 
