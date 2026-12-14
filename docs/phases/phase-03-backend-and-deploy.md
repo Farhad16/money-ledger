@@ -97,7 +97,7 @@ step 3.2 adds the source files
 **Why:** This tiny split is what makes your API testable. Tests import the app and never open a port.
 
 **Learn this:** `app.ts` builds and returns the Express app. `server.ts` is the only file that
-calls `listen()`. Supertest in Phase 6 imports `createApp()` directly.
+calls `listen()`. Supertest in Feature 01 imports `createApp()` directly.
 
 The `: Express` return type is required: the base config sets `declaration: true`, and without
 it TypeScript fails with "the inferred type of createApp cannot be named".
@@ -339,7 +339,7 @@ export const httpLogger = pinoHttp({
 
 **Why:** helmet sets security headers. CORS decides which websites are allowed to call your API from a browser.
 
-**Learn this:** CORS is enforced by the browser, not your server. `credentials: true` plus an exact origin is required for cookie auth in Phase 7 — a wildcard origin will not work.
+**Learn this:** CORS is enforced by the browser, not your server. `credentials: true` plus an exact origin is required for cookie auth in Feature 04 — a wildcard origin will not work.
 
 ```bash
 pnpm --filter @ledger/api add helmet cors

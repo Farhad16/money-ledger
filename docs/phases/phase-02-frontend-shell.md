@@ -2,7 +2,7 @@
 
 **Duration:** 3 evenings · **Week 2** · **7 steps**
 
-A React app that builds, routes, and knows where the API lives. No features yet — this is the shell you fill in Phase 8.
+A React app that builds, routes, and knows where the API lives. No features yet — this is the shell the features fill, starting with Feature 01.
 
 **Done when:** `pnpm --filter @ledger/web dev` serves three routes, and the production build works locally.
 

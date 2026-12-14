@@ -4,8 +4,8 @@ Parked ideas. This file exists so they leave your head without entering the buil
 
 ## Rules for this file
 
-1. **Do not read this until you finish Phase 8.** Ambition you can see is ambition that
-   slows you down. Phase 8 is when the app becomes real; everything here is an
+1. **Do not read this until release v0.1.0.** Ambition you can see is ambition that
+   slows you down. v0.1.0 is when the app becomes real; everything here is an
    improvement to something that does not exist yet.
 2. **Every item has a "do not start before".** Respect it. Most of these are only
    worth building once you have real data and a daily habit.
@@ -22,7 +22,7 @@ Sizes assume evenings of 2 hours: **S** = 2–3, **M** = 4–6, **L** = 8+.
 
 ### B1 · Make it slow, then make it fast
 
-**Size M · after Phase 9 · no seam needed**
+**Size M · after Feature 07 (reports) · no seam needed**
 
 Write a seed script that generates five years of realistic data: 100,000 transactions,
 60 accounts, a full SMS history. Then open the yearly report and watch it crawl.
@@ -34,7 +34,7 @@ between the plan and what a backend job tests you on.
 dead weight, why `COUNT(*)` is slow on a big table, connection pool exhaustion under
 concurrency, and when a rollup table actually earns its keep — measured, not assumed.
 
-**Do it right after Phase 9,** while the report queries are still fresh in your head.
+**Do it right after Feature 07,** while the report queries are still fresh in your head.
 "I made a report 40× faster, and here is the query plan that proves it" is a strong
 interview answer.
 
@@ -134,7 +134,7 @@ account.
 
 ### B7 · Receipt photos
 
-**Size M · anytime after Phase 8 · no seam needed**
+**Size M · anytime after v0.1.0 · no seam needed**
 
 Attach a photo to a transaction. Useful for warranties, reimbursements and anything you
 might need to prove later.
@@ -146,7 +146,7 @@ compression, per-user quotas, and cleaning up orphaned files.
 
 ### B8 · Full-text search
 
-**Size S · anytime after Phase 8 · no seam needed**
+**Size S · anytime after v0.1.0 · no seam needed**
 
 "Where did all the money for that wedding go?"
 
@@ -155,7 +155,7 @@ compression, per-user quotas, and cleaning up orphaned files.
 **Teaches:** PostgreSQL `tsvector`, GIN indexes, ranking, and exactly why
 `LIKE '%wedding%'` does not scale.
 
-The `?q=` parameter exists from step 6.5 doing a simple match. This swaps the internals
+The `?q=` parameter exists from Feature 03 doing a simple match. This swaps the internals
 without changing the API contract.
 
 ---

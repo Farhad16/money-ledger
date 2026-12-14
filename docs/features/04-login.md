@@ -28,7 +28,7 @@ the menu, a protected page sends you back to log in, and the `devUser` middlewar
 **Implements:** FR-1.1, FR-7.1, FR-7.2, FR-7.3, BR-7. Also NFR-2 (no token in logs) and
 seam S6 (every string through `t()`).
 
-**Replaces:** 6.1, 6.2, 6.10, 6.11 (first-time setup only), 7.1–7.9, 8.0, 8.1, 8.3–8.6, 10.6.
+**Replaces:** archived steps 7.1–7.9 and 8.3–8.6 (`docs/archive/`).
 
 **Prerequisites:** Phases 0–5. Used here, not redone: `createApp` (3.2), `config` (3.3),
 `AppError` and `errorHandler` (3.5), pino (3.6), helmet and CORS (3.7), the `users`
@@ -243,7 +243,7 @@ translate it; they never show the server's `message`.
 pnpm --filter @ledger/shared add zod   # the same major version as api and web
 ```
 
-**File:** `packages/shared/src/http.ts` — the envelope, typed once (replaces 6.10's comment block)
+**File:** `packages/shared/src/http.ts` — the envelope, typed once
 
 ```ts
 /** INTERFACES §2: the only error codes the API ever sends. */
@@ -467,7 +467,7 @@ the refresh token would be in your logs. (Checked: the line now reads `"set-cook
 
 ---
 
-### F04.4.2 One validation middleware (first time — was 6.2)
+### F04.4.2 One validation middleware
 
 **Why:** every route validates and fails the same way. After it, services trust their input.
 
@@ -494,7 +494,7 @@ export const validate =
   };
 ```
 
-**Fixed from 6.2:** in Express 5 `req.query = …` throws `Cannot set property query …
+**Gotcha:** in Express 5 `req.query = …` throws `Cannot set property query …
 which has only a getter` (checked). `details` is cut to `{ path, message }`, so it never
 echoes input such as a password.
 
@@ -504,7 +504,7 @@ echoes input such as a password.
 
 ---
 
-### F04.4.3 Every error in one shape (first time — was 6.10)
+### F04.4.3 Every error in one shape
 
 **Think first:** a client sends `{oops` as a JSON body. Which code runs first, and what
 status does step 3.5's handler return?
@@ -536,7 +536,7 @@ returns 400 `validation_failed`.
 
 ---
 
-### F04.4.4 Test against a real PostgreSQL (first time — was 6.11)
+### F04.4.4 Test against a real PostgreSQL
 
 **Why:** mocks agree with broken SQL. Transactions, unique constraints and row locks —
 all used here — exist only in a real database.
@@ -547,7 +547,7 @@ all used here — exist only in a real database.
 **Think first:** `config.ts` reads `DATABASE_URL` once, when first imported. A test file
 imports `createApp` on line 1. If `beforeAll` sets `DATABASE_URL`, which URL does the pool use?
 
-Answer: the old one — the pool exists before `beforeAll` runs (the bug in 6.11). Use two
+Answer: the old one — the pool exists before `beforeAll` runs (a common test-setup bug). Use two
 Vitest hooks that run *before* test files load: **globalSetup** (once per run: start the
 database, migrate) and **setupFiles** (once per file, before its imports). Migrating
 becomes a function both the script and the tests call. **Kysely 0.29 moved `Migrator`
@@ -654,7 +654,7 @@ container, runs, and removes it. CI sets `TEST_DATABASE_URL` instead.
 
 ---
 
-### F04.4.5 Hash passwords with argon2id (was 7.1)
+### F04.4.5 Hash passwords with argon2id
 
 **Why:** if the database leaks, plain passwords are a disaster and fast hashes nearly as bad.
 
@@ -708,7 +708,7 @@ both verify, and each starts `$argon2id$v=19$m=19456,t=2,p=1$`.
 ### F04.4.6 Repositories that can join a transaction
 
 **Why:** register writes one user and 15 accounts all-or-nothing (FR-1.1). But all SQL
-lives in repositories — 7.2 broke that by writing SQL in the service.
+lives in repositories, never in the service.
 
 **Learn this:** a Kysely transaction (`trx`) has the same methods as `db`. So each method
 takes an optional last argument `ex: Executor = db`. Alone, it uses the pool; given `trx`,
@@ -802,7 +802,7 @@ plain one-statement methods. The two worth reading:
 
 ---
 
-### F04.4.7 Access tokens and refresh tokens (was 7.3)
+### F04.4.7 Access tokens and refresh tokens
 
 **Learn this:** two tokens, two jobs.
 
@@ -854,7 +854,7 @@ export const hashToken = (token: string) => createHash("sha256").update(token).d
 
 ---
 
-### F04.4.8 The auth service (was 7.2, 7.4, 7.9)
+### F04.4.8 The auth service
 
 **Learn this — rotation and reuse detection.** Each refresh marks the old token *used* and
 issues a new one in the same **family**. A used token never legitimately comes back. If it
@@ -967,7 +967,7 @@ transaction (inside, it would roll back the revoke).
 
 ---
 
-### F04.4.9 Routes, the cookie, rate limiting, requireAuth (was 7.4, 7.5, 7.8)
+### F04.4.9 Routes, the cookie, rate limiting, requireAuth
 
 **Think first:** the login limit counts by IP. On Fly.io every request reaches Express from
 Fly's proxy. Which IP does the limiter see, and what does that do to your users?
@@ -990,7 +990,7 @@ declare global {
 }
 ```
 
-**Fixed from 7.5:** `declare module "express-serve-static-core"` failed to compile here
+**Gotcha:** `declare module "express-serve-static-core"` fails to compile here
 (checked): under pnpm that package is not resolvable from `apps/api`, so TypeScript made a
 new empty module instead of extending the real one. `declare global` extends the `Express`
 namespace that `@types/express` itself uses. `userId` is optional because it really is
@@ -1022,7 +1022,7 @@ export function userIdOf(req: Request): string {
 }
 ```
 
-**Fixed from 7.5:** `next()` was inside the `try`, so an error from a later handler became
+**Gotcha:** keep `next()` outside the `try`. Inside it, an error from a later handler becomes
 "Session expired".
 
 **File:** `apps/api/src/http/routes/auth.ts`
@@ -1096,7 +1096,7 @@ export function authRoutes(opts: { attemptsPer15Min: number }): Router {
 **File:** `apps/api/src/http/routes/me.ts` — `meRoutes.get("/", …)` sends
 `authService.me(userIdOf(req))`. Write `export const meRoutes: Router = Router()`: without
 `: Router` it fails to compile, the same `declaration: true` rule as `createApp` in 3.2
-(Phase 6.3's routes need it too).
+(every route file from Features 01–03 needs it too).
 
 **File:** `apps/api/src/app.ts` — the changes from Phase 3
 
@@ -1221,7 +1221,7 @@ container start, under 2 s against a running database).
 
 ---
 
-### F04.4.11 Audit every query for user scoping (was 7.6)
+### F04.4.11 Audit every query for user scoping
 
 **Why:** BR-7. Reading another user's data is the most common serious bug in a solo project.
 
@@ -1246,7 +1246,7 @@ the BR-7 test fail, put it back.
 
 You know most of this. The new parts are where the token lives and how refresh works.
 
-### F04.5.1 Route every string through translations (was 8.0)
+### F04.5.1 Route every string through translations
 
 **Why:** seam S6. Adding Bangla after twelve screens means editing twelve screens.
 
@@ -1280,7 +1280,7 @@ It sits on the auth screens (guests need Bangla too) and in the menu.
 
 ---
 
-### F04.5.2 The session: token in memory, one refresh at a time (was 8.5, 8.6)
+### F04.5.2 The session: token in memory, one refresh at a time
 
 **Learn this:**
 
@@ -1352,7 +1352,7 @@ then `GET /me` with an `Authorization` header.
 
 ---
 
-### F04.5.3 The API client (was 8.1, 8.6)
+### F04.5.3 The API client
 
 **File:** `apps/web/src/api/client.ts` — `ApiError` copies `status`, `code`, `message` and
 `details` from the error body, with two getters: `fieldIssues` (the array, or `[]`) and
@@ -1391,7 +1391,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 ```
 
-Fixed from 8.1 and 8.6:
+Two rules:
 
 - **Never refresh for `/auth/*`.** A 401 from `/auth/login` is a wrong password;
   refreshing and retrying there is how request loops start. **Retry exactly once.**
@@ -1403,7 +1403,7 @@ Fixed from 8.1 and 8.6:
 
 ---
 
-### F04.5.4 Hooks, guards and routes (was 8.3, 8.5)
+### F04.5.4 Hooks, guards and routes
 
 **File:** `apps/web/src/api/keys.ts` — `export const qk = { me: ["me"] as const };`
 Feature 02 adds the rest of INTERFACES §7.
@@ -1473,7 +1473,7 @@ children of `<RequireAuth />` → `<Shell />` (a layout route with an `<Outlet /
 
 ---
 
-### F04.5.5 The Log in and Register screens (was 8.3)
+### F04.5.5 The Log in and Register screens
 
 **File:** `apps/web/src/ui/Field.tsx` — one component for label, input, hint and error,
 wired as F04.1's Access rows say (`aria-describedby` to hint and error, `aria-invalid`).
@@ -1570,7 +1570,7 @@ https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/
 
 ---
 
-## F04.7 End-to-end test (first time — was 10.6)
+## F04.7 End-to-end test
 
 **Why:** everything can pass in isolation while a CORS header or cookie flag breaks the
 real app. One real browser catches that whole class of bug.

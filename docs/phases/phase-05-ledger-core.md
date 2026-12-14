@@ -505,4 +505,4 @@ commit;   -- this must fail
 
 **Check it works:** COMMIT fails with `ERROR: unbalanced transaction`. Add the matching -25000 leg and it commits
 
-**Next:** Write this as an automated test in Phase 6 once Testcontainers is set up.
+**Next:** Write this as an automated test in Feature 01 once Testcontainers is set up.

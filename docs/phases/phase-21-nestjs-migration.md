@@ -51,7 +51,7 @@ You built every piece of the backend by hand. Now you move it to NestJS and see 
 
 **Why:** A big-bang rewrite has no "it still works" moment until the very end. Running both apps side by side means you can stop at any step with nothing broken.
 
-**Learn this:** This is the **strangler** pattern: the new app grows next to the old one and takes over piece by piece. Your test suite is the judge. `INTERFACES.md` §3 is the contract, and the Phase 6–16 supertest files check it — status codes, the `{ data }` and `{ error }` shapes, the 404-never-403 rule. When the Nest app passes the same files, it is done.
+**Learn this:** This is the **strangler** pattern: the new app grows next to the old one and takes over piece by piece. Your test suite is the judge. `INTERFACES.md` §3 is the contract, and the supertest files from every feature check it — status codes, the `{ data }` and `{ error }` shapes, the 404-never-403 rule. When the Nest app passes the same files, it is done.
 
 ```bash
 git switch -c refactor/nestjs
@@ -225,7 +225,7 @@ Use it per argument: `@Body(new ZodValidationPipe(createAccountSchema)) body: Cr
 **File:** `apps/api-nest/src/http/auth.guard.ts`
 
 ```ts
-declare global { namespace Express { interface Request { userId: string } } } // was in step 7.5
+declare global { namespace Express { interface Request { userId: string } } } // was in F04.4.9
 
 const IS_PUBLIC = "isPublic";
 export const Public = () => SetMetadata(IS_PUBLIC, true); // /health, /ready, /auth/*
@@ -277,7 +277,7 @@ The `DeviceGuard` for `POST /ingest` (step 16.2) is the same shape: hash the dev
 @Injectable()
 export class AccountRepo {
   constructor(@Inject(KYSELY) private readonly db: Kysely<DB>) {}
-  // balance, list, create: the step 6.6 queries, `db` → `this.db`. BR-7: userId first.
+  // balance, list, create: the Feature 01 queries, `db` → `this.db`. BR-7: userId first.
 }
 
 @Injectable()
@@ -374,7 +374,7 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
 
 ## 21.9 Rate limits with the throttler guard
 
-**Why:** Same two tiers as steps 7.8 and 13.3, but declared next to the route they protect.
+**Why:** Same two tiers as steps F04.4.9 and 13.3, but declared next to the route they protect.
 
 **Learn this:** `@nestjs/throttler` 6.8.0 supports Nest 12. Global guards run in the order you list them. Put `AuthGuard` first, so the throttler can key on `req.userId` (checked: it does). Counters live in memory — fine for one instance; Phase 23 moves them to Redis.
 
@@ -419,7 +419,7 @@ export class JobQueue {
   constructor(private readonly rollups: RollupService) {}
   /** Seam S2. Today: runs inline. Later (backlog B2): pg-boss. ONLY THIS FILE CHANGES. */
   async enqueue(job: JobName, payload: unknown): Promise<void> {
-    /* same handler table as step 9.5 */
+    /* same handler table as Feature 07 */
   }
   @Cron("30 0 * * *", { timeZone: "Asia/Dhaka" })
   nightlyRollup() {

@@ -41,9 +41,10 @@ Getting this right is the reason the project exists.
 | [`docs/INTERFACES.md`](./docs/INTERFACES.md) | Types, API contract, error codes, layer boundaries                  |
 | [`docs/SEAMS.md`](./docs/SEAMS.md)           | Six small decisions that keep future options open                   |
 | [`docs/adr/`](./docs/adr/)                   | Decision records: why Express first, why Kysely, scope, infra order |
-| [`docs/BACKLOG.md`](./docs/BACKLOG.md)       | Parked ideas — not to be opened before Phase 8                      |
-| [`docs/phases/`](./docs/phases/)             | Foundation (00–05) and infrastructure phases                        |
+| [`docs/BACKLOG.md`](./docs/BACKLOG.md)       | Parked ideas — not to be opened before release v0.1.0               |
+| [`docs/phases/`](./docs/phases/)             | Foundation (00–05), then quality, production and infra (10–24)      |
 | [`docs/features/`](./docs/features/)         | After Phase 5: one feature at a time, UI spec to deploy, in 8 steps |
+| [`docs/archive/`](./docs/archive/)           | Old Phases 6–9: source material for features, not a build path      |
 
 ## Status
 

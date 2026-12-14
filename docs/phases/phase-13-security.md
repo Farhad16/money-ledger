@@ -2,7 +2,7 @@
 
 **Duration:** 3 evenings · **Week 14** · **8 steps**
 
-You already did the important one in Phase 7 — user scoping. This phase closes the rest of the ordinary holes, in the order they actually matter.
+You already did the important one in Feature 04 — user scoping. This phase closes the rest of the ordinary holes, in the order they actually matter.
 
 **Done when:** You have gone through the OWASP Top 10 against your own API and can say what you did about each item.
 
@@ -71,7 +71,7 @@ app.use(
 
 ## 13.3 Rate limit the whole API, not just auth
 
-**Why:** Phase 7 protected login. Everything else is still open to a script.
+**Why:** Feature 04 protected login. Everything else is still open to a script.
 
 **Learn this:** Two tiers — a generous global limit only a bot would hit, and tight limits on expensive or sensitive routes. Key the limit by user id when authenticated, by IP when not, otherwise everyone behind one office IP shares a bucket.
 
@@ -207,13 +207,13 @@ docker compose logs api | grep -iE "password|bearer |authorization" | head
 
 ```
 A01 Broken access control    BR-7 user scoping + the 404-not-403 test    (7.6, 7.7)
-A02 Cryptographic failures   argon2id, HTTPS only, httpOnly Secure       (7.1, 7.4)
+A02 Cryptographic failures   argon2id, HTTPS only, httpOnly Secure       (F04.4.5, F04.4.8)
 A03 Injection                Kysely parameterises everything; no raw
                              string SQL anywhere                          (4.3)
 A04 Insecure design          append-only ledger, reversals not edits      (BR-4)
 A05 Misconfiguration         helmet, strict CORS, no stack traces in prod (13.1)
 A06 Vulnerable components    Dependabot + pnpm audit in CI                (13.6)
-A07 Auth failures            rate limits, refresh rotation, short tokens  (7.4, 7.8)
+A07 Auth failures            rate limits, refresh rotation, short tokens  (F04.4.8, F04.4.9)
 A08 Data integrity           lockfile committed, CI builds the image      (12.4)
 A09 Logging failures         structured logs, redaction, Sentry           (13.7, 14.3)
 A10 SSRF                     the API makes no outbound requests at all

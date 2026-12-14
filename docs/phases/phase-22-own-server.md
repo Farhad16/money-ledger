@@ -272,7 +272,7 @@ server {
 
 ## 22.7 Change what one origin makes simpler
 
-**Why:** Step 8.4 needed three exact settings to send a cookie between two origins. The app and the API now share one origin, so most of that goes away.
+**Why:** Feature 04 needed three exact settings to send a cookie between two origins. The app and the API now share one origin, so most of that goes away.
 
 **Learn this:** An **origin** is scheme + host + port. `https://app.yourdomain.com` calling `https://app.yourdomain.com/api` is **same-origin**: no CORS rules, cookies sent normally.
 

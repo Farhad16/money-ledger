@@ -1388,7 +1388,7 @@
           "title": "Frontend Skeleton",
           "dur": "3 evenings",
           "weeks": "Week 2",
-          "lede": "A React app that builds, routes, and knows where the API lives. No features yet; Phase 8 fills it in.",
+          "lede": "A React app that builds, routes, and knows where the API lives. No features yet; the features fill it in, starting with Feature 01.",
           "done": "<code>pnpm --filter @ledger/web dev</code> serves three routes, and the production build works locally.",
           "tech": [
             "Vite",
@@ -1522,7 +1522,7 @@
               "id": "3.2",
               "t": "Split app.ts from server.ts",
               "why": "Lets tests import the app without ever opening a port.",
-              "learn": "<code>app.ts</code> builds and returns the Express app. <code>server.ts</code> is the only file that calls <code>listen()</code>. Supertest in Phase 6 imports <code>createApp()</code> directly.",
+              "learn": "<code>app.ts</code> builds and returns the Express app. <code>server.ts</code> is the only file that calls <code>listen()</code>. Supertest in Feature 01 imports <code>createApp()</code> directly.",
               "file": "apps/api/src/app.ts",
               "code": "import express from \"express\";\n\nexport function createApp() {\n  const app = express();\n  app.use(express.json({ limit: \"100kb\" }));\n  return app;\n}",
               "code2": [
@@ -1602,7 +1602,7 @@
               "id": "3.7",
               "t": "Add helmet and CORS",
               "why": "helmet sets security headers. CORS decides which websites may call your API from a browser.",
-              "learn": "CORS is enforced by the browser, not your server. <code>credentials: true</code> plus an exact origin is required for cookie auth in Phase 7 — a wildcard origin will not work.",
+              "learn": "CORS is enforced by the browser, not your server. <code>credentials: true</code> plus an exact origin is required for cookie auth in Feature 04 — a wildcard origin will not work.",
               "cmd": "pnpm --filter @ledger/api add helmet cors\npnpm --filter @ledger/api add -D @types/cors",
               "file": "apps/api/src/app.ts",
               "code": "import helmet from \"helmet\";\nimport cors from \"cors\";\nimport { config } from \"./config.js\";\nimport { httpLogger } from \"./logger.js\";\n\napp.use(helmet());\napp.use(cors({ origin: config.WEB_ORIGIN, credentials: true }));\napp.use(httpLogger);",
@@ -1948,7 +1948,7 @@
               "why": "Watch PostgreSQL reject an unbalanced transaction, so you know the rule really works.",
               "cmd": "docker compose exec db psql -U ledger -d ledger\n\nbegin;\ninsert into transaction (user_id, occurred_at, description, kind)\n  values ('<a real user id>', now(), 'broken', 'expense')\n  returning id;\n-- use that id below, and insert only ONE leg:\ninsert into ledger_entry (transaction_id, account_id, amount_minor)\n  values ('<that id>', '<a real account id>', 25000);\ncommit;   -- this must fail",
               "check": "COMMIT fails with <code>ERROR: unbalanced transaction</code>. Add the matching -25000 leg and it commits",
-              "after": "Write this as an automated test in Phase 6 once Testcontainers is set up."
+              "after": "Write this as an automated test in Feature 01 once Testcontainers is set up."
             }
           ]
         },
@@ -1969,7 +1969,7 @@
               "why": "From here the app is built one feature at a time, from screen spec to a tested, deployed feature.",
               "learn": "Every feature runs the same eight steps: <strong>1 Spec and UI</strong> (every screen state, Bangla included) → <strong>2 Contract</strong> (Zod schemas in <code>packages/shared</code>) → <strong>3 Database</strong> → <strong>4 Backend</strong> (repository → service → route → four tests per route) → <strong>5 Frontend</strong> → <strong>6 Connect</strong> (fix the seam: cookies, CORS, errors, cache) → <strong>7 End-to-end test</strong> → <strong>8 Done checklist</strong>. Only the next feature is written in full.",
               "file": "docs/features/README.md — the order",
-              "code": "| #  | Feature | Implements | Replaces (old steps) | Status |\n| -- | ------- | ---------- | -------------------- | ------ |\n| —  | **Foundation:** Phases 0–5 (environment, monorepo, frontend shell, backend skeleton, database, ledger core) | BR-1–BR-8 | — | in progress (3.5) |\n| 01 | [Register, log in, log out](./01-auth.md) | FR-1.1, FR-7.1–7.3, BR-7 | 6.1, 6.2, 6.10, 6.11, all of 7, 8.0, 8.1, 8.3–8.6, 10.6 | **written** |\n| 02 | Accounts and balances | FR-1.2–1.5, FR-3.1–3.4 | 6.3, 6.6, 8.2, 8.7, 8.11, 8.12 | to write |\n| 03 | Record money and quick-add | FR-2.1–2.7, FR-2.10 | 6.4, 8.8, 8.10 | to write |\n| 04 | Transaction list, detail, edit labels, reverse | FR-2.8, FR-2.9 | 6.5, 6.7, 6.8, 8.9 | to write |\n| —  | **Milestone:** use it with real money for two weeks (old Phase 8 milestone) | | | |\n| 05 | Categories, sub-categories, rules | FR-5.1, 5.2, 5.4, 5.5 | 6.9 | to write |\n| 06 | Budgets | FR-5.3, 5.6, 5.7 | 9.4 (part) | to write |\n| 07 | Reports and dashboard | FR-4.1–4.6, BR-5 | all of 9 | to write |\n| 08 | Count your cash | FR-6.1–6.4 | 17.3 | to write |\n| 09 | Settings and your data: language, export, delete | FR-7.4, 7.5, FR-10.1 | 20.10 (part) | to write |\n| —  | **Phases 10–15:** testing depth, Docker, CI/CD, security, monitoring, production | | unchanged | |\n| 10 | SMS ingestion | FR-8 | all of 16 | to write |\n| 11 | Install and offline | FR-9 | all of 18 | to write |\n| 12 | Yearly planning, pots, schedules, Bangla | FR-4.7, 4.8, FR-10, 11, 12 | all of 20 | to write |\n| —  | **Phases 17, 19, 21–24:** advanced, Android, NestJS, own server, scale out, Kubernetes | | unchanged | |",
+              "code": "| #  | Feature | Implements | Replaces (old steps) | Status |\n| -- | ------- | ---------- | -------------------- | ------ |\n| —  | **Sprint 0 and foundation:** Phases 0–5 (environment, monorepo + CI, frontend shell, backend skeleton + first deploy, database, ledger core) | BR-1–BR-8 | — | in progress |\n| 01 | Accounts and balances, for one fixed dev user | FR-1.2–1.5, FR-3.1–3.4 | 6.1–6.3, 6.6, 6.10, 6.11, 8.0–8.2, 8.7, 8.11, 8.12 | to write — **next** |\n| 02 | Record money and quick-add | FR-2.1–2.7, FR-2.10 | 6.4, 8.8, 8.10 | to write |\n| 03 | Transaction list, detail, edit labels, reverse. Includes a first `EXPLAIN ANALYZE` on the list query | FR-2.8, FR-2.9 | 6.5, 6.7, 6.8, 8.9 | to write |\n| 04 | [Register, log in, log out](./04-login.md) — first pass | FR-1.1, FR-7.1–7.3, BR-7 | all of 7, 8.3–8.6, 10.6 | **written** |\n| 04b | Password reset and email verification (Mailpit locally, Resend free plan) | FR-7.6, FR-7.7 | — | to write |\n| —  | **Release v0.1.0:** deploy, tag it, start `CHANGELOG.md`, then use it with real money for two weeks | | | |\n| 05 | Categories, sub-categories, rules | FR-5.1, 5.2, 5.4, 5.5 | 6.9 | to write |\n| 06 | Budgets — shipped behind a feature flag (a small `feature_flag` table) | FR-5.3, 5.6, 5.7 | 9.4 (part) | to write |\n| 07 | Reports and dashboard | FR-4.1–4.6, BR-5 | all of 9 | to write |\n| 08 | Count your cash | FR-6.1–6.4 | 17.3 | to write |\n| 09 | Settings and your data: language, export, delete | FR-7.4, 7.5, FR-10.1 | 20.10 (part) | to write |\n| 09b | Receipt photos: upload with signed URLs (MinIO locally, Cloudflare R2 free plan) | BACKLOG B7 | — | to write |\n| —  | **Release v0.2.0** | | | |\n| —  | **Phases 10–15:** testing depth, Docker, CI/CD depth, security, monitoring, production | | unchanged | |\n| 13 | Login hardening: refresh-token reuse detection, one refresh across tabs | FR-7.2 | parts of F04.4.8, F04.5.2 | to write |\n| —  | **Release v1.0.0:** production-ready | | | |\n| 10 | SMS ingestion | FR-8 | all of 16 | to write |\n| 11 | Install and offline | FR-9 | all of 18 | to write |\n| 12 | Yearly planning, pots, schedules, Bangla | FR-4.7, 4.8, FR-10, 11, 12 | all of 20 | to write |\n| —  | **Phases 17, 19, 21–24:** advanced, Android, NestJS, own server, scale out, Kubernetes | | unchanged | |",
               "check": "You can say, without looking, what each of the eight steps produces."
             },
             {
@@ -2112,7 +2112,7 @@
             {
               "id": "F04.4.6",
               "t": "Repositories that can join a transaction",
-              "why": "Register writes one user and 15 accounts all-or-nothing (FR-1.1), yet SQL must stay in repositories (7.2 put it in the service).",
+              "why": "Register writes one user and 15 accounts all-or-nothing (FR-1.1), and SQL still stays in repositories.",
               "learn": "<strong>Think first:</strong> A repository method called with <code>trx</code> throws. What happens to rows other repositories already wrote in that transaction?<br><br>A Kysely transaction (<code>trx</code>) has the same methods as <code>db</code>. So each method takes an optional last argument <code>ex: Executor = db</code>. Alone, it uses the pool; given <code>trx</code>, it joins the open transaction. The <em>service</em> decides where a transaction starts and ends.",
               "code": "/** The plain db or an open transaction. Repositories accept either, so a service can group writes. */\nexport type Executor = Kysely<DB>;",
               "file": "apps/api/src/db/index.ts",
@@ -2255,485 +2255,7 @@
               "id": "F04.8",
               "t": "Done",
               "why": "One checklist proving Feature 04 works, is tested, and is deployed.",
-              "check": "<ul><li>Every state in F04.1 reached and right, in English <strong>and</strong> Bangla: Register (idle, invalid, submitting, 409, 429, 500, offline, success), Log in (the same, plus 401 and expired), the frame (checking, unreachable, signed out, logging out)</li><li>Tests named after FR-1.1, FR-7.1, FR-7.2, FR-7.3 and BR-7 (<code>grep -rn \"FR-7.2\" apps/api/tests</code>)</li><li>Every route has its tests: works · 400 · 401. The BR-7 404 is at repository level here; its HTTP form comes with Feature 02's <code>GET /accounts/:id</code></li><li>The reuse-detection test passes</li><li>The end-to-end test passes locally and in CI</li><li><code>pnpm lint &amp;&amp; pnpm typecheck &amp;&amp; pnpm test</code> pass</li><li><code>INTERFACES.md</code> updated in the same commit (F04.2's box)</li><li>The F04.4.11 audit is clean</li><li>You logged in while watching the logs: no password, token or cookie appears</li><li>Deployed; you registered and logged in on your phone, and a reload keeps you logged in (if not: the last row of F04.6's table)</li><li>One paragraph in your learning notes: what surprised you, and one thing you would explain differently to someone else</li></ul>"
-            }
-          ]
-        },
-        {
-          "key": "p6",
-          "n": "06",
-          "nav": "API",
-          "title": "API: Accounts and Transactions",
-          "dur": "6 evenings",
-          "weeks": "Week 6",
-          "lede": "Being replaced: 6.1–6.3, 6.6, 6.10, 6.11 move to Feature 01; 6.4 to Feature 02; 6.5, 6.7, 6.8 to Feature 03. The first real API: validated input, money written in one database transaction, and integration tests against a real PostgreSQL.",
-          "done": "A balanced transaction posts over HTTP, an unbalanced one returns a clear 400, and every route has a passing integration test.",
-          "tech": [
-            "Zod middleware",
-            "Kysely transactions",
-            "Supertest",
-            "Testcontainers"
-          ],
-          "steps": [
-            {
-              "id": "6.1",
-              "t": "Put the shared schemas in packages/shared",
-              "why": "The backend and the Phase 8 form use the same schemas, so validation never drifts.",
-              "learn": "z.infer<typeof schema> turns a Zod schema into a TypeScript type. Write the rules once, get the type free.",
-              "file": "packages/shared/src/schemas.ts",
-              "code": "export const createTransactionSchema = z\n  .object({\n    occurredAt: z.iso.datetime(),\n    description: z.string().min(1).max(200),\n    kind: z.enum([\"expense\", \"income\", \"transfer\", \"adjustment\"]),\n    categoryId: z.uuid().nullable().default(null),\n    note: z.string().max(500).nullable().default(null),\n    legs: z.array(legSchema).min(2),\n  })\n  .refine((t) => t.legs.reduce((s, l) => s + l.amountMinor, 0) === 0, {\n    message: \"legs must sum to zero\",   // BR-1\n    path: [\"legs\"],\n  })\n  .refine((t) => new Set(t.legs.map((l) => l.accountId)).size === t.legs.length, {\n    message: \"an account cannot appear twice\",   // BR-6\n    path: [\"legs\"],\n  });\n\n// FR-2.9: labels only. .strict() rejects any attempt to send legs.\nexport const patchTransactionSchema = z.object({\n  description: z.string().min(1).max(200).optional(),\n  categoryId: z.uuid().nullable().optional(),\n  note: z.string().max(500).nullable().optional(),\n}).strict();",
-              "check": "A test with legs summing to 500 fails with &ldquo;legs must sum to zero&rdquo;",
-              "link": [
-                "Zod",
-                "https://zod.dev/"
-              ]
-            },
-            {
-              "id": "6.2",
-              "t": "Write one validation middleware for everything",
-              "why": "Every route validates input the same way and fails the same way.",
-              "learn": "Validate at the edge: check input once, where it enters the app. After this middleware the rest of the code can trust the data, so services stay simple.",
-              "file": "apps/api/src/middleware/validate.ts",
-              "code": "export const validate =\n  (where: \"body\" | \"query\" | \"params\", schema: ZodType): RequestHandler =>\n  (req, _res, next) => {\n    const result = schema.safeParse(req[where]);\n    if (!result.success) {\n      next(new AppError(400, \"validation_failed\", \"Invalid request\", result.error.issues));\n      return;\n    }\n    req[where] = result.data;\n    next();\n  };",
-              "check": "An empty body to any validated route returns 400 with a details array naming the missing fields"
-            },
-            {
-              "id": "6.3",
-              "t": "Build the account routes",
-              "why": "Accounts come first: a transaction cannot exist without them.",
-              "learn": "A route handler does three things only: read userId and validated input, call a service, send the result. No SQL, no business rules.",
-              "file": "apps/api/src/http/routes/accounts.ts",
-              "code": "accountRoutes.get(\"/\", async (req, res) => {\n  res.json({ data: await accountService.listWithBalances(req.userId) });\n});\n\naccountRoutes.post(\"/\", validate(\"body\", createAccountSchema), async (req, res) => {\n  res.status(201).json({ data: await accountService.create(req.userId, req.body) });\n});",
-              "check": "Creating two accounts with the same name returns 409 (FR-1.5)"
-            },
-            {
-              "id": "6.4",
-              "t": "Post a transaction inside one database transaction",
-              "why": "Write the transaction and all its legs together, or not at all.",
-              "learn": "db.transaction().execute() opens BEGIN, runs your code, then COMMIT — and ROLLBACKs if anything throws. The deferred trigger from 5.8 fires at COMMIT, so an unbalanced set still fails even if your code let it through.",
-              "file": "apps/api/src/services/transactionService.ts",
-              "code": "return db.transaction().execute(async (trx) => {\n  const owned = await trx\n    .selectFrom(\"account\")\n    .select(\"id\")\n    .where(\"user_id\", \"=\", userId)                       // BR-7\n    .where(\"id\", \"in\", input.legs.map((l) => l.accountId))\n    .execute();\n\n  if (owned.length !== input.legs.length) {\n    throw new AppError(404, \"not_found\", \"Account not found\");\n  }\n\n  const tx = await trx.insertInto(\"transaction\")\n    .values({ user_id: userId, occurred_at: new Date(input.occurredAt),\n              description: input.description, kind: input.kind })\n    .returningAll()\n    .executeTakeFirstOrThrow();\n\n  await trx.insertInto(\"ledger_entry\")\n    .values(input.legs.map((l) => ({\n      transaction_id: tx.id,\n      account_id: l.accountId,\n      amount_minor: BigInt(l.amountMinor),\n    })))\n    .execute();\n\n  return tx;\n});",
-              "check": "A lunch expense writes two entries and moves both balances. An unbalanced one returns 400 and writes zero rows"
-            },
-            {
-              "id": "6.5",
-              "t": "List transactions with filters and cursor pagination",
-              "why": "After a year you will have thousands of rows, too many to load at once.",
-              "learn": "Offset paging (LIMIT 20 OFFSET 500) gets slower the deeper you go and can skip or repeat rows when data changes. A cursor says &ldquo;rows after this exact point&rdquo; — stable and fast.",
-              "file": "apps/api/src/repositories/transactionRepo.ts",
-              "code": "let query = db\n  .selectFrom(\"transaction as t\")\n  .selectAll(\"t\")\n  .where(\"t.user_id\", \"=\", userId)           // BR-7\n  .where(\"t.status\", \"=\", \"posted\")\n  .orderBy(\"t.occurred_at\", \"desc\")\n  .orderBy(\"t.id\", \"desc\")\n  .limit(q.limit + 1);                       // one extra tells you if more exist\n\nif (q.cursor) {\n  const [at, id] = decodeCursor(q.cursor);\n  query = query.where((eb) => eb.or([\n    eb(\"t.occurred_at\", \"<\", at),\n    eb.and([eb(\"t.occurred_at\", \"=\", at), eb(\"t.id\", \"<\", id)]),\n  ]));\n}",
-              "check": "Seed 50 transactions and page with limit=20: you get 20, 20, 10 with no repeats",
-              "link": [
-                "No-offset paging",
-                "https://use-the-index-luke.com/no-offset"
-              ]
-            },
-            {
-              "id": "6.6",
-              "t": "Return a balance, including as of a past date",
-              "why": "Answer &ldquo;what did I have on 1 March&rdquo;; it is easy because balances are derived from entries.",
-              "learn": "SUM over bigint comes back as a string from pg, not a number. Convert it explicitly, or your totals silently become string concatenation.",
-              "file": "apps/api/src/repositories/accountRepo.ts",
-              "code": "const row = await db\n  .selectFrom(\"ledger_entry as e\")\n  .innerJoin(\"transaction as t\", \"t.id\", \"e.transaction_id\")\n  .innerJoin(\"account as a\", \"a.id\", \"e.account_id\")\n  .select((eb) => eb.fn.sum<string>(\"e.amount_minor\").as(\"total\"))\n  .where(\"a.user_id\", \"=\", userId)\n  .where(\"e.account_id\", \"=\", accountId)\n  .where(\"t.status\", \"=\", \"posted\")\n  .$if(!!asOf, (qb) => qb.where(\"t.occurred_at\", \"<=\", asOf))\n  .executeTakeFirst();\n\nreturn Number(row?.total ?? 0);    // FR-3.1, FR-3.3",
-              "check": "A balance as of yesterday excludes a transaction posted today"
-            },
-            {
-              "id": "6.7",
-              "t": "Allow editing labels, never money",
-              "why": "BR-4: fix a wrong amount with a reversal so history stays true; a category is only a label, so edit it freely.",
-              "learn": ".strict() on the schema rejects legs in a PATCH instead of silently ignoring them. Silent ignoring is how people stop trusting a system.",
-              "file": "apps/api/src/http/routes/transactions.ts",
-              "code": "transactionRoutes.patch(\n  \"/:id\",\n  validate(\"body\", patchTransactionSchema),\n  async (req, res) => {\n    const data = await transactionService.patchMeta(req.userId, req.params.id, req.body);\n    res.json({ data });\n  },\n);",
-              "check": "PATCH with a legs array returns 400. PATCH with a new categoryId succeeds and balances do not move"
-            },
-            {
-              "id": "6.8",
-              "t": "Reverse a transaction",
-              "why": "The only correct way to undo money: the original stays visible, marked reversed, next to its mirror.",
-              "learn": "The mirror has the same legs with every amount negated, so the pair nets to zero. Both rows stay in the ledger forever — that is the audit trail.",
-              "file": "apps/api/src/services/transactionService.ts",
-              "code": "const mirror = await insertTransaction(trx, userId, {\n  occurredAt: new Date(),\n  description: `Reversal of: ${original.description}`,\n  kind: original.kind,\n  legs: original.legs.map((l) => ({ ...l, amount_minor: -l.amount_minor })),\n});\n\nawait trx.updateTable(\"transaction\")\n  .set({ status: \"reversed\", reversed_by_id: mirror.id })\n  .where(\"id\", \"=\", original.id)\n  .execute();",
-              "check": "Balances return to exactly their previous values and both rows appear in the list (FR-2.8)"
-            },
-            {
-              "id": "6.9",
-              "t": "Add categories",
-              "why": "Every expense needs a purpose, and reports group by it.",
-              "learn": "Renaming a category must not touch past transactions: they point at an id, never at text. That is why the join is on category_id.",
-              "file": "apps/api/src/http/routes/categories.ts",
-              "code": "categoryRoutes.get(\"/\", async (req, res) => {\n  res.json({ data: await categoryRepo.list(req.userId) });\n});\n\ncategoryRoutes.post(\"/\", validate(\"body\", createCategorySchema), async (req, res) => {\n  res.status(201).json({ data: await categoryRepo.create(req.userId, req.body) });\n});",
-              "check": "Rename Food to Eating out: old transactions show the new name and none are modified (FR-5.1)"
-            },
-            {
-              "id": "6.10",
-              "t": "Make every error come out the same shape",
-              "why": "The frontend needs one error handler, not a guess per endpoint.",
-              "learn": "Map Zod issues into details so a form can highlight the exact field. Everything else collapses to a code the UI can switch on.",
-              "file": "the contract, everywhere, no exceptions",
-              "code": "{ error: { code, message, details? } }\n\n400 validation_failed   body failed the schema\n400 unbalanced          BR-1 violated\n400 amount_immutable    FR-2.9\n401 unauthenticated\n404 not_found           missing OR another user's row (BR-7)\n409 conflict            duplicate name, already reversed\n429 rate_limited\n500 internal",
-              "check": "Every failing request returns a body with error.code — none return HTML or a bare string"
-            },
-            {
-              "id": "6.11",
-              "t": "Write integration tests against a real PostgreSQL",
-              "why": "Mocked database tests pass while real SQL is broken; transactions, constraints and triggers only exist in a real database.",
-              "learn": "Testcontainers starts a throwaway PostgreSQL in Docker for the test run and destroys it after. Supertest calls your Express app directly, with no port and no network.",
-              "cmd": "pnpm --filter @ledger/api add -D supertest @types/supertest @testcontainers/postgresql",
-              "file": "apps/api/tests/transactions.test.ts",
-              "code": "describe(\"BR-1 unbalanced legs\", () => {\n  it(\"is rejected and writes nothing\", async () => {\n    const before = await countTransactions();\n    const res = await request(app).post(\"/transactions\").send(unbalancedBody);\n\n    expect(res.status).toBe(400);\n    expect(res.body.error.code).toBe(\"validation_failed\");\n    expect(await countTransactions()).toBe(before);\n  });\n});",
-              "check": "pnpm test starts a container, runs every route test, and tears it down",
-              "link": [
-                "Testcontainers for Postgres",
-                "https://node.testcontainers.org/modules/postgresql/"
-              ]
-            }
-          ]
-        },
-        {
-          "key": "p7",
-          "n": "07",
-          "nav": "Auth",
-          "title": "Authentication",
-          "dur": "5 evenings",
-          "weeks": "Week 7",
-          "lede": "Being replaced: all of it moved to Feature 04. Registration, login, sessions that survive a refresh, and the key rule: one user never sees another user's money.",
-          "done": "A test proving user A cannot read user B's transaction passes, and the session survives a reload without storing a token JavaScript can read.",
-          "tech": [
-            "argon2",
-            "jose",
-            "httpOnly cookies",
-            "express-rate-limit"
-          ],
-          "steps": [
-            {
-              "id": "7.1",
-              "t": "Hash passwords with argon2",
-              "why": "If the database leaks, plain or weakly hashed passwords are exposed.",
-              "learn": "Hashing is one-way: you can check a password but never read it back. It is deliberately slow, so guessing millions is expensive. Never use SHA-256 for passwords: it is fast, which is exactly wrong here.",
-              "cmd": "pnpm --filter @ledger/api add argon2",
-              "file": "apps/api/src/services/passwords.ts",
-              "code": "import argon2 from \"argon2\";\n\nexport const hashPassword = (plain: string) =>\n  argon2.hash(plain, { type: argon2.argon2id });\n\nexport const verifyPassword = (hash: string, plain: string) =>\n  argon2.verify(hash, plain);",
-              "check": "Hashing the same password twice gives two different strings, and both verify correctly",
-              "link": [
-                "node-argon2",
-                "https://github.com/ranisalt/node-argon2"
-              ]
-            },
-            {
-              "id": "7.2",
-              "t": "Register a user with their starting accounts",
-              "why": "FR-1.1: a new user gets a working chart of accounts right away, not an empty screen.",
-              "learn": "Create the user and their 15 accounts in one database transaction. Otherwise a failure could leave a user with no accounts, a broken state you fix by hand.",
-              "file": "apps/api/src/services/authService.ts",
-              "code": "return db.transaction().execute(async (trx) => {\n  const user = await trx.insertInto(\"users\")\n    .values({ email, password_hash: await hashPassword(password) })\n    .returning([\"id\", \"email\", \"timezone\"])\n    .executeTakeFirstOrThrow();\n\n  await trx.insertInto(\"account\")\n    .values(DEFAULT_ACCOUNTS.map((a) => ({\n      user_id: user.id, name: a.name, type: a.type,\n      is_savings: a.isSavings ?? false,\n    })))\n    .execute();\n\n  return user;\n});",
-              "check": "Registering creates exactly 15 accounts. The same email twice returns 409"
-            },
-            {
-              "id": "7.3",
-              "t": "Issue an access token",
-              "why": "The browser proves who it is on every request without sending the password again.",
-              "learn": "A JWT (JSON Web Token) is three base64 parts: header, payload, signature. Anyone can read the payload, so never put a secret in it. The signature only proves the server issued it unedited. Keep it short-lived, because you cannot un-issue one.",
-              "cmd": "pnpm --filter @ledger/api add jose",
-              "file": "apps/api/src/services/tokens.ts",
-              "code": "const secret = new TextEncoder().encode(config.JWT_SECRET);\n\nexport const signAccessToken = (userId: string) =>\n  new SignJWT({ sub: userId })\n    .setProtectedHeader({ alg: \"HS256\" })\n    .setIssuedAt()\n    .setExpirationTime(\"15m\")\n    .sign(secret);\n\nexport const verifyAccessToken = async (token: string) => {\n  const { payload } = await jwtVerify(token, secret);\n  return payload.sub as string;\n};",
-              "check": "Paste a token into jwt.io: the payload is readable, and changing one character makes verification fail",
-              "link": [
-                "jose",
-                "https://github.com/panva/jose"
-              ]
-            },
-            {
-              "id": "7.4",
-              "t": "Add refresh tokens with rotation",
-              "why": "A 15-minute access token would log you out constantly; a refresh token quietly gets a new one.",
-              "learn": "Two rules make this safe:<ul><li>httpOnly: JavaScript cannot read the cookie, so an injected script cannot steal the session.</li><li>Rotation: each refresh kills the old token. If a stolen one is used, the real user's next refresh fails and you know.</li></ul>",
-              "file": "apps/api/src/http/routes/auth.ts",
-              "code": "const cookieOptions = {\n  httpOnly: true,\n  secure: config.NODE_ENV === \"production\",\n  sameSite: config.NODE_ENV === \"production\" ? \"none\" : \"lax\",\n  path: \"/auth\",\n  maxAge: 30 * 24 * 60 * 60 * 1000,\n};\n\nauthRoutes.post(\"/refresh\", async (req, res) => {\n  const { userId, token } = await authService.rotateRefresh(req.cookies.rt);\n  res.cookie(\"rt\", token, cookieOptions);\n  res.json({ data: { accessToken: await signAccessToken(userId) } });\n});",
-              "check": "Refresh twice with the same old cookie: the second attempt fails with 401"
-            },
-            {
-              "id": "7.5",
-              "t": "Write the auth middleware",
-              "why": "One place decides if a request is authenticated and attaches userId for everything after it.",
-              "learn": "After this middleware, req.userId always exists. Every route and service below can rely on it without re-checking.",
-              "file": "apps/api/src/middleware/requireAuth.ts",
-              "code": "declare module \"express-serve-static-core\" {\n  interface Request { userId: string }\n}\n\nexport const requireAuth: RequestHandler = async (req, _res, next) => {\n  const header = req.headers.authorization;\n  if (!header?.startsWith(\"Bearer \")) {\n    next(new AppError(401, \"unauthenticated\", \"Sign in to continue\"));\n    return;\n  }\n  try {\n    req.userId = await verifyAccessToken(header.slice(7));\n    next();\n  } catch {\n    next(new AppError(401, \"unauthenticated\", \"Session expired\"));\n  }\n};",
-              "check": "Every route except /health and /auth/* returns 401 without a token"
-            },
-            {
-              "id": "7.6",
-              "t": "Audit every repository method for user scoping",
-              "why": "BR-7: a missing user filter is the most common serious bug in a solo project, and it stays invisible.",
-              "learn": "The rule is mechanical: every repository method takes userId first, and every query filters on it. No exceptions.",
-              "cmd": "# go through every file and confirm each query has a user filter:\ngrep -rn \"selectFrom\\|updateTable\\|deleteFrom\" apps/api/src/repositories/",
-              "check": "Every query either filters on user_id directly or joins a table that does"
-            },
-            {
-              "id": "7.7",
-              "t": "Write the security test that proves it",
-              "why": "Prove with a test that one user cannot read another user's data.",
-              "learn": "It returns 404, not 403. A 403 would confirm the row exists, which leaks information about another user. &ldquo;Not yours&rdquo; and &ldquo;not there&rdquo; must look identical.",
-              "file": "apps/api/tests/security.test.ts",
-              "code": "describe(\"FR-7.3 cross-user access\", () => {\n  it(\"cannot read another user's transaction\", async () => {\n    const alice = await registerAndLogin(\"alice@x.com\");\n    const bob = await registerAndLogin(\"bob@x.com\");\n    const tx = await postTransaction(alice, lunchBody);\n\n    const res = await request(app)\n      .get(`/transactions/${tx.id}`)\n      .set(\"Authorization\", `Bearer ${bob.accessToken}`);\n\n    expect(res.status).toBe(404);          // never 403\n  });\n});",
-              "check": "Remove a user_id filter on purpose and the test fails; then put it back"
-            },
-            {
-              "id": "7.8",
-              "t": "Rate limit the auth routes",
-              "why": "Without a limit, someone can try thousands of passwords per minute.",
-              "learn": "Limit by IP on login and register only. Limiting everything would block your own frontend during normal use.",
-              "cmd": "pnpm --filter @ledger/api add express-rate-limit",
-              "file": "apps/api/src/http/routes/auth.ts",
-              "code": "const authLimiter = rateLimit({\n  windowMs: 15 * 60 * 1000,\n  limit: 10,\n  standardHeaders: \"draft-7\",\n  legacyHeaders: false,\n  message: { error: { code: \"rate_limited\", message: \"Too many attempts. Try again later.\" } },\n});\n\nauthRoutes.post(\"/login\", authLimiter, loginHandler);\nauthRoutes.post(\"/register\", authLimiter, registerHandler);",
-              "check": "Eleven wrong logins in a row returns 429 with your error shape",
-              "link": [
-                "express-rate-limit",
-                "https://github.com/express-rate-limit/express-rate-limit"
-              ]
-            },
-            {
-              "id": "7.9",
-              "t": "Log out and revoke",
-              "why": "Logging out must end the session on the server, not just forget the token on the client.",
-              "learn": "You cannot un-issue a JWT, so the access token stays valid until it expires; that is why 15 minutes matters. Instead, revoke the refresh token so no new access token is issued.",
-              "file": "apps/api/src/http/routes/auth.ts",
-              "code": "authRoutes.post(\"/logout\", async (req, res) => {\n  if (req.cookies.rt) await authService.revokeRefresh(req.cookies.rt);\n  res.clearCookie(\"rt\", { path: \"/auth\" });\n  res.status(204).end();\n});",
-              "check": "After logout, calling /auth/refresh with the old cookie returns 401"
-            }
-          ]
-        },
-        {
-          "key": "p8",
-          "n": "08",
-          "nav": "Full app",
-          "title": "Frontend and Backend Together",
-          "dur": "6–7 evenings",
-          "weeks": "Week 8–9",
-          "lede": "Being replaced: 8.0–8.2, 8.7, 8.11, 8.12 move to Feature 01; 8.3–8.6 moved to Feature 04. Connect the frontend to the API so you start using the app for your real money.",
-          "done": "You log a real expense on your phone, see your real balances, and use the app for two weeks before writing more code.",
-          "tech": [
-            "i18next",
-            "react-hook-form",
-            "React Query",
-            "cross-origin cookies",
-            "Recharts later"
-          ],
-          "steps": [
-            {
-              "id": "8.0",
-              "t": "Route every string through translations before the first screen",
-              "why": "Seam S6: adding <code>t()</code> now costs an hour, so Bangla in Phase 20 is a translation job, not a twelve-screen refactor.",
-              "learn": "A translation key like <code>accounts.title</code> is an id for a sentence; each language file maps the same keys to its own text.<ul><li>Install <code>i18next</code> and <code>react-i18next</code>.</li><li>Keep <code>en.json</code> and <code>bn.json</code> in <code>src/i18n/</code>.</li><li>Never put visible English in a <code>.tsx</code> file.</li><li>Never translate the user's own account and category names (FR-10.5).</li></ul>",
-              "file": "apps/web/src/i18n/index.ts",
-              "code": "const saved = localStorage.getItem(\"lang\");\ni18n.changeLanguage(saved === \"bn\" ? \"bn\" : \"en\");\ni18n.on(\"languageChanged\", (lng) => {\n  localStorage.setItem(\"lang\", lng);\n  document.documentElement.lang = lng; // screen readers and fonts use this\n});",
-              "check": "Change one value in <code>bn.json</code>, press the EN | বাং toggle, and that text changes without a reload",
-              "link": [
-                "react-i18next hooks",
-                "https://react.i18next.com/latest/using-with-hooks"
-              ]
-            },
-            {
-              "id": "8.1",
-              "t": "Write the API client",
-              "why": "One place knows the base URL, sends the token, includes cookies, and turns error bodies into real Errors.",
-              "learn": "credentials: \"include\" sends the refresh cookie across origins. Without it the cookie is silently dropped, with no error to tell you why.",
-              "file": "apps/web/src/api/client.ts",
-              "code": "export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {\n  const res = await fetch(env.VITE_API_URL + path, {\n    ...init,\n    credentials: \"include\",\n    headers: {\n      \"Content-Type\": \"application/json\",\n      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),\n      ...init.headers,\n    },\n  });\n\n  if (res.status === 204) return undefined as T;\n\n  const body = await res.json();\n  if (!res.ok) {\n    const e = body.error;\n    throw new ApiError(res.status, e.code, e.message, e.details);\n  }\n  return body.data;\n}",
-              "check": "api(\"/health\") from the browser console returns the health payload"
-            },
-            {
-              "id": "8.2",
-              "t": "Fix the query keys",
-              "why": "React Query caches by key; ad hoc keys make cache invalidation guesswork, so balances go stale.",
-              "file": "apps/web/src/api/keys.ts",
-              "code": "export const qk = {\n  me: [\"me\"],\n  accounts: [\"accounts\"],\n  balances: (asOf) => [\"balances\", asOf ?? \"now\"],\n  transactions: (f) => [\"transactions\", f],\n  categories: [\"categories\"],\n  report: (kind, at) => [\"report\", kind, at],\n};\n\n// After a write, invalidate exactly these:\n// createTransaction  -> accounts, balances, transactions, report\n// reverseTransaction -> accounts, balances, transactions, report\n// patchTransaction   -> transactions, report      (balances cannot change)\n// createAccount      -> accounts",
-              "check": "Posting a transaction updates the balance on screen with no manual refresh"
-            },
-            {
-              "id": "8.3",
-              "t": "Build login and register",
-              "why": "Everything else sits behind auth, so this comes first.",
-              "learn": "The access token lives in a JavaScript variable, not localStorage, because any injected script can read localStorage. Losing it on refresh is fine: step 8.6 silently gets a new one.",
-              "file": "apps/web/src/pages/Login.tsx",
-              "code": "const login = useMutation({\n  mutationFn: (v) =>\n    api(\"/auth/login\", { method: \"POST\", body: JSON.stringify(v) }),\n  onSuccess: ({ accessToken }) => {\n    setAccessToken(accessToken);\n    navigate(\"/\");\n  },\n});",
-              "check": "A wrong password shows the server's message, not a generic failure"
-            },
-            {
-              "id": "8.4",
-              "t": "Make cookies work across two origins",
-              "why": "The frontend (Cloudflare Pages) and API (Fly.io) are different origins, and browsers are strict about cookies between them.",
-              "learn": "In production all three must be true, or the cookie is silently dropped:<ul><li>The server sets SameSite=None AND Secure.</li><li>CORS names the exact frontend origin with credentials: true.</li><li>The client sends credentials: \"include\".</li></ul>Locally, SameSite=Lax over http is fine.",
-              "check": "DevTools → Application → Cookies on the deployed site shows the rt cookie, marked HttpOnly and Secure",
-              "link": [
-                "SameSite cookies",
-                "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie/SameSite"
-              ]
-            },
-            {
-              "id": "8.5",
-              "t": "Add auth state and protected routes",
-              "why": "A logged-out visitor must never see the dashboard flash before the redirect.",
-              "learn": "There are three states, not two: checking, signed in, signed out. Render a loading state while checking, or you get a redirect flicker on every page load.",
-              "file": "apps/web/src/auth/RequireAuth.tsx",
-              "code": "export function RequireAuth({ children }) {\n  const { status } = useSession();\n  if (status === \"checking\") return <FullPageSpinner />;\n  if (status === \"signedOut\") return <Navigate to=\"/login\" replace />;\n  return <>{children}</>;\n}",
-              "check": "Visiting / while logged out lands on /login with no flash of the dashboard"
-            },
-            {
-              "id": "8.6",
-              "t": "Refresh the token automatically on a 401",
-              "why": "The access token expires every 15 minutes; renew it without the user noticing.",
-              "learn": "Retry once only. If the refresh also fails, sign out. Without that limit an expired session causes an infinite request loop that hammers your API.",
-              "file": "apps/web/src/api/client.ts",
-              "code": "let refreshing = null;\n\nasync function withRefresh(call) {\n  try {\n    return await call();\n  } catch (e) {\n    if (!(e instanceof ApiError) || e.status !== 401) throw e;\n\n    refreshing ??= api(\"/auth/refresh\", { method: \"POST\" })\n      .then(({ accessToken }) => setAccessToken(accessToken))\n      .finally(() => { refreshing = null; });\n\n    await refreshing;   // concurrent 401s share one refresh\n    return call();      // retry exactly once\n  }\n}",
-              "check": "Wait 15 minutes with the tab open, then click something: it works, with one extra request in the Network tab"
-            },
-            {
-              "id": "8.7",
-              "t": "Build the accounts screen",
-              "why": "The first screen that shows your real money.",
-              "learn": "Group by type so the page answers three questions at a glance: what I have, what I owe, what I have saved.",
-              "file": "the shape on screen",
-              "code": "Net worth            ৳ 142,300\n─────────────────────────────────\nSpendable\n  Cash in pocket      ৳ 3,450\n  bKash               ৳ 8,120\n  Bank                ৳ 61,730\nSavings\n  Emergency fund      ৳ 75,000\nOwed\n  Credit card        -৳ 6,000",
-              "check": "Net worth equals the sum of everything shown, including the negative card balance (FR-3.2, FR-3.4)"
-            },
-            {
-              "id": "8.8",
-              "t": "Build the add-transaction form",
-              "why": "Turn a simple expense entry into correct legs without the user ever seeing &ldquo;double entry&rdquo;.",
-              "learn": "The user picks something simple: spent ৳250 on Food from Cash. The form turns that into two legs. Double entry is an implementation detail; never show it in the UI.",
-              "file": "apps/web/src/features/transactions/AddTransaction.tsx",
-              "code": "// user picks: amount, category, which account paid\n// the form builds:\nconst legs = [\n  { accountId: categoryAccountId, amountMinor: amount },    // expense up\n  { accountId: paidFromId,        amountMinor: -amount },   // asset down\n];\n\nconst form = useForm({ resolver: zodResolver(createTransactionSchema) });",
-              "check": "The same Zod schema that validates on the server highlights the bad field before anything is sent",
-              "link": [
-                "react-hook-form",
-                "https://react-hook-form.com/get-started"
-              ]
-            },
-            {
-              "id": "8.9",
-              "t": "Build the transaction list",
-              "why": "You must find a transaction before you can review or fix it.",
-              "learn": "useInfiniteQuery follows the nextCursor from step 6.5. Each page appends; nothing is re-fetched.",
-              "file": "apps/web/src/features/transactions/useTransactions.ts",
-              "code": "export const useTransactions = (filters) =>\n  useInfiniteQuery({\n    queryKey: qk.transactions(filters),\n    queryFn: ({ pageParam }) =>\n      api(`/transactions?${toQuery({ ...filters, cursor: pageParam })}`),\n    initialPageParam: undefined,\n    getNextPageParam: (last) => last.nextCursor ?? undefined,\n  });",
-              "check": "Scrolling loads the next page once, not repeatedly, and a reversed transaction is visibly marked"
-            },
-            {
-              "id": "8.10",
-              "t": "Build quick-add for cash",
-              "why": "FR-2.10: cash has no SMS or record, so logging must take seconds or it will not happen.",
-              "learn": "Design for the worst moment: standing in the street, one hand, three seconds. Big number pad, your six most-used categories as chips, cash pre-selected, save.",
-              "file": "the shape on screen",
-              "code": "   ┌─────────────────────────┐\n   │        ৳ 250            │\n   ├─────────────────────────┤\n   │ Food  Transport  Outing │\n   │ Bills Shopping  Medical │\n   ├─────────────────────────┤\n   │  1   2   3              │\n   │  4   5   6      SAVE    │\n   │  7   8   9              │\n   │      0   ⌫              │\n   └─────────────────────────┘",
-              "check": "Time yourself from opening the app to a saved entry: under 10 seconds, or simplify further"
-            },
-            {
-              "id": "8.11",
-              "t": "Write one money formatter and use it everywhere",
-              "why": "Inconsistent money formatting looks broken and makes you distrust your own app.",
-              "learn": "Minor units in, a string out, sign coloured. Never format money inline in a component: one function, imported everywhere. It takes the current language from <code>useTranslation().i18n.language</code>: <code>bn-BD</code> for Bangla (১,০০,০০০.০০৳, lakh grouping), your chosen English locale otherwise. This is the only place that maps a language to an <code>Intl</code> locale (S6 rule 2).",
-              "file": "apps/web/src/ui/Money.tsx",
-              "code": "export function Money({ minor, colored = false }) {\n  const cls = !colored ? undefined : minor < 0 ? \"neg\" : \"pos\";\n  return (\n    <span className={cls} style={{ fontVariantNumeric: \"tabular-nums\" }}>\n      {formatBDT(minor)}\n    </span>\n  );\n}",
-              "check": "Every amount in the app lines up in columns and negatives are unmistakable"
-            },
-            {
-              "id": "8.12",
-              "t": "Handle loading, error and empty states",
-              "why": "Without loading, error and empty states the app feels like a prototype.",
-              "learn": "Empty is not an error. A new user with no transactions should see &ldquo;Add your first expense&rdquo;, not a blank box or a spinner that never stops.",
-              "check": "Turn the API off and use the app — every screen says something useful instead of hanging",
-              "after": "<strong>Stop here.</strong> Use the app with real money for two weeks before starting Phase 9. What you find in those two weeks is worth more than any feature you could plan now."
-            }
-          ]
-        },
-        {
-          "key": "p9",
-          "n": "09",
-          "nav": "Reports",
-          "title": "Reports",
-          "dur": "5 evenings",
-          "weeks": "Week 10",
-          "lede": "Being replaced by Features 06 and 07, when written. Turn ledger entries into daily, weekly and monthly reports with SQL aggregation, where one wrong filter silently breaks every total.",
-          "done": "A ৳3,000 cash withdrawal adds exactly ৳0 to your spending total, proven by a test.",
-          "tech": [
-            "GROUP BY",
-            "node-cron",
-            "rollup tables",
-            "Recharts"
-          ],
-          "steps": [
-            {
-              "id": "9.1",
-              "t": "Write the spend-by-category query",
-              "why": "Every report is built on this query.",
-              "learn": "BR-5. Filter on account.type = 'expense'. It is NOT &ldquo;money left an account&rdquo;: that would count every withdrawal, savings deposit and card payment as spending.",
-              "file": "apps/api/src/repositories/reportRepo.ts",
-              "code": "const rows = await db\n  .selectFrom(\"ledger_entry as e\")\n  .innerJoin(\"transaction as t\", \"t.id\", \"e.transaction_id\")\n  .innerJoin(\"account as a\", \"a.id\", \"e.account_id\")\n  .select([\"a.id as categoryId\", \"a.name\",\n           (eb) => eb.fn.sum<string>(\"e.amount_minor\").as(\"minor\")])\n  .where(\"t.user_id\", \"=\", userId)        // BR-7\n  .where(\"a.type\", \"=\", \"expense\")        // BR-5  <- the important line\n  .where(\"t.status\", \"=\", \"posted\")\n  .where(\"t.occurred_at\", \">=\", range.from)\n  .where(\"t.occurred_at\", \"<\", range.to)\n  .groupBy([\"a.id\", \"a.name\"])\n  .orderBy(\"minor\", \"desc\")\n  .execute();",
-              "check": "Post a withdrawal and an expense on the same day. Only the expense appears in the result"
-            },
-            {
-              "id": "9.2",
-              "t": "Write the income-by-source query",
-              "why": "The monthly report needs salary, gifts, refunds and freelance income shown separately.",
-              "learn": "Income entries are stored negative, because money comes FROM the income account. Flip the sign when presenting, so the user sees +50,000.",
-              "file": "apps/api/src/repositories/reportRepo.ts",
-              "code": "const rows = await db\n  // ... same joins ...\n  .where(\"a.type\", \"=\", \"income\")\n  .groupBy([\"a.id\", \"a.name\"])\n  .execute();\n\nreturn rows.map((r) => ({ ...r, minor: -Number(r.minor) }));   // flip for display",
-              "check": "A ৳50,000 salary shows as a positive 50,000 in the report"
-            },
-            {
-              "id": "9.3",
-              "t": "Build the three report endpoints",
-              "why": "Daily, weekly and monthly reports: a nudge, a trend, and the full picture.",
-              "learn": "Reports are read-only and computed on demand. Do not cache yet: with one user and two years of data they run in milliseconds. Optimise when you can measure a problem.",
-              "file": "what the monthly report returns (FR-4.3)",
-              "code": "incomeBySource        expenseByCategory (with change vs last month)\nnetSavedMinor         savingsRatePercent\nnetWorthOpening       netWorthClosing\nliquidMinor           savingsMinor\nunaccountedMinor      budgets[]",
-              "check": "income - expense equals netWorthClosing - netWorthOpening for the same period. If not, a query is wrong"
-            },
-            {
-              "id": "9.4",
-              "t": "Respect the user's budget cycle",
-              "why": "FR-4.4: most people budget from salary day, not the 1st, so reports must use that boundary.",
-              "learn": "BR-8. Timestamps are stored in UTC; the user's timezone decides which day a transaction belongs to. A purchase at 11:58pm on 31 January in Dhaka is 5:58pm UTC, and naive handling can push it into February.",
-              "file": "packages/shared/src/domain/period.ts",
-              "code": "// budgetMonth(new Date(\"2026-03-03\"), 7, \"Asia/Dhaka\")\n//   -> from 2026-02-07 00:00 Dhaka, to 2026-03-07 00:00 Dhaka (as UTC Dates)\n//\n// budgetMonth(new Date(\"2026-03-07\"), 7, \"Asia/Dhaka\")\n//   -> from 2026-03-07, to 2026-04-07\n//\n// startDay 31 in February clamps to the last day of the month",
-              "check": "Tests cover start day 7 on the 3rd, on the 7th, and a 31st start day in February"
-            },
-            {
-              "id": "9.5",
-              "t": "Add the daily rollup job",
-              "why": "Without a rollup, yearly reports scan every entry; one row per account per day makes them instant.",
-              "learn": "A rollup is a cache you can always rebuild from the ledger. A wrong rollup is never a disaster: delete it and recompute.",
-              "cmd": "pnpm --filter @ledger/api add node-cron",
-              "file": "apps/api/src/jobs/rollup.ts",
-              "code": "import cron from \"node-cron\";\n\n// 00:30 every day, Dhaka time\ncron.schedule(\"30 0 * * *\", () => rollupYesterday(), { timezone: \"Asia/Dhaka\" });\n\nexport async function rollupRange(userId, from, to) {\n  // for each account, closing balance per day\n  // upsert into daily_account_balance (account_id, date, closing_minor)\n}",
-              "check": "After the job runs, daily_account_balance has one row per account per day, matching the live balance"
-            },
-            {
-              "id": "9.6",
-              "t": "Recompute when a transaction is backdated",
-              "why": "A backdated transaction makes every rollup from its date onward wrong.",
-              "learn": "Rule: any write dated before today triggers a rollup from that date to now. It is cheap, and the rollup can never quietly drift.",
-              "file": "apps/api/src/services/transactionService.ts",
-              "code": "// in create() and reverse():\nif (occurredAt < startOfToday(user.timezone)) {\n  await rollupRange(userId, occurredAt, new Date());\n}",
-              "check": "Post a transaction dated last week: last week's net worth chart changes immediately"
-            },
-            {
-              "id": "9.7",
-              "t": "Write the test that protects every report",
-              "why": "FR-4.5: prove with tests that only real expenses count as spending in reports.",
-              "file": "apps/api/tests/reports.test.ts",
-              "code": "describe(\"FR-4.5 transfers are not spending\", () => {\n  it(\"a cash withdrawal adds nothing to the monthly spend\", async () => {\n    const before = (await monthlyReport(user)).expenseByCategory;\n\n    await postTransaction(user, {\n      kind: \"transfer\",\n      description: \"ATM withdrawal\",\n      legs: [\n        { accountId: cash, amountMinor: 300000 },\n        { accountId: bank, amountMinor: -300000 },\n      ],\n    });\n\n    const after = (await monthlyReport(user)).expenseByCategory;\n    expect(totalOf(after)).toBe(totalOf(before));\n  });\n\n  it(\"moving money to savings is not spending either\", async () => {});\n  it(\"paying a credit card bill is not spending either\", async () => {});\n  it(\"but a cash-out fee IS spending\", async () => {});\n});",
-              "check": "All four pass. Change the query to filter on &ldquo;money left an account&rdquo; and three of them fail"
-            },
-            {
-              "id": "9.8",
-              "t": "Add the three charts",
-              "why": "Numbers show the present; a chart shows direction. Three charts are enough.",
-              "learn": "Money charts have rules: tabular numbers on axes, bars start at zero, and the colours must work in both light and dark.",
-              "cmd": "pnpm --filter @ledger/web add recharts",
-              "file": "the only three charts you need",
-              "code": "Net worth line      balance over time\n                    the one number that says if things are improving\n\nCategory bar        this month vs last month\n                    shows WHAT CHANGED, not just what was spent\n\nBudget progress     spent vs budget per category\n                    actionable while the month is still running",
-              "check": "Every chart reads correctly in both themes, and each label names a value the chart actually reaches"
+              "check": "<ul><li>Every state in F04.1 reached and right, in English <strong>and</strong> Bangla: Register (idle, invalid, submitting, 409, 429, 500, offline, success), Log in (the same, plus 401 and expired), the frame (checking, unreachable, signed out, logging out)</li><li>Tests named after FR-1.1, FR-7.1, FR-7.2, FR-7.3 and BR-7 (<code>grep -rn \"FR-7.2\" apps/api/tests</code>)</li><li>Every route has its tests: works · 400 · 401. The BR-7 404 is at repository level here; its HTTP form comes with Feature 01's <code>GET /accounts/:id</code></li><li>The end-to-end test passes locally and in CI</li><li><code>pnpm lint &amp;&amp; pnpm typecheck &amp;&amp; pnpm test</code> pass</li><li><code>INTERFACES.md</code> updated in the same commit (F04.2's box)</li><li>The F04.4.11 audit is clean</li><li>You logged in while watching the logs: no password, token or cookie appears</li><li>Deployed; you registered and logged in on your phone, and a reload keeps you logged in (if not: the last row of F04.6's table)</li><li>3–5 lines in <code>docs/LEARNING-LOG.md</code></li></ul>"
             }
           ]
         },
@@ -3012,7 +2534,7 @@
           "title": "Security Hardening",
           "dur": "3 evenings",
           "weeks": "Week 14",
-          "lede": "User scoping was done in Phase 7. This phase closes the remaining common security holes, most important first.",
+          "lede": "User scoping was done in Feature 04. This phase closes the remaining common security holes, most important first.",
           "done": "You have checked your API against each OWASP Top 10 item and written down what you did about it.",
           "tech": [
             "helmet",
@@ -3048,7 +2570,7 @@
             {
               "id": "13.3",
               "t": "Rate limit the whole API, not just auth",
-              "why": "Phase 7 limited the auth routes; every other route is still open to a script.",
+              "why": "Feature 04 limited the auth routes; every other route is still open to a script.",
               "learn": "Two tiers: a generous global limit only a bot would hit, and tight limits on expensive or sensitive routes. Key the limit by user id when authenticated, by IP when not, or everyone behind one office IP shares a bucket.",
               "file": "apps/api/src/middleware/limits.ts",
               "code": "export const globalLimiter = rateLimit({\n  windowMs: 60_000,\n  limit: 120,\n  keyGenerator: (req) => req.userId ?? ipKeyGenerator(req),\n  standardHeaders: \"draft-7\",\n});\n\nexport const writeLimiter = rateLimit({ windowMs: 60_000, limit: 30 });\nexport const reportLimiter = rateLimit({ windowMs: 60_000, limit: 20 });",
@@ -3818,7 +3340,7 @@
             {
               "id": "20.10",
               "t": "Save language and year start to the profile",
-              "why": "FR-10.1 and FR-11.7. Phase 8 kept the language in <code>localStorage</code>, so a second phone opened in English; every device reads the profile.",
+              "why": "FR-10.1 and FR-11.7. Feature 01 kept the language in <code>localStorage</code>, so a second phone opened in English; every device reads the profile.",
               "learn": "Seam S5 decides where each value goes. <code>locale</code> only changes what you see, so it goes in the <code>settings</code> jsonb. <code>yearStartMonth</code> changes how money is grouped, so it is a real column with a CHECK. jsonb <code>||</code> merges, so saving one setting keeps the others.",
               "file": "packages/shared/src/schemas.ts",
               "code": "/** FR-10.1, FR-11.7. .strict(): email and password are not changed here. */\nexport const patchMeSchema = z\n  .object({\n    timezone: z.string().min(1).optional(),\n    budgetCycleStartDay: z.int().min(1).max(31).optional(),\n    yearStartMonth: z.int().min(1).max(12).optional(),\n    settings: userSettingsSchema.optional(), // the Zod twin of UserSettings (S5)\n  })\n  .strict();\n\n// apps/api/src/repositories/userRepo.ts — merge, never replace\n.set({ settings: sql`settings || ${JSON.stringify(patch.settings ?? {})}::jsonb` })",
@@ -3828,7 +3350,7 @@
               "id": "20.11",
               "t": "Translate the app into Bangla",
               "why": "FR-10 and NFR-9. Seam S6 already routed every string through <code>t()</code>, so this is a translation job, not a refactor.",
-              "learn": "Three things change with the language: words come from <code>bn.json</code>, numbers from the 8.11 formatter (<code>bn-BD</code> gives ১,০০,০০০.৫০৳ with lakh grouping), and dates from <code>Intl.DateTimeFormat</code>. User data like &ldquo;Bazar&rdquo; is never translated (FR-10.5). Self-host Noto Sans Bengali so conjunct letters render well, offline too.",
+              "learn": "Three things change with the language: words come from <code>bn.json</code>, numbers from the money formatter from Feature 01 (<code>bn-BD</code> gives ১,০০,০০০.৫০৳ with lakh grouping), and dates from <code>Intl.DateTimeFormat</code>. User data like &ldquo;Bazar&rdquo; is never translated (FR-10.5). Self-host Noto Sans Bengali so conjunct letters render well, offline too.",
               "file": "apps/web/scripts/check-i18n.mjs",
               "code": "import { readFileSync } from \"node:fs\";\n\nconst dir = new URL(\"../src/i18n/\", import.meta.url);\nconst keysOf = (obj, prefix = \"\") =>\n  Object.entries(obj).flatMap(([k, v]) =>\n    typeof v === \"object\" ? keysOf(v, `${prefix}${k}.`) : [`${prefix}${k}`],\n  );\nconst load = (lng) => new Set(keysOf(JSON.parse(readFileSync(new URL(`${lng}.json`, dir)))));\n\nconst [en, bn] = [load(\"en\"), load(\"bn\")];\nconst oneSideOnly = [...en].filter((k) => !bn.has(k)).concat([...bn].filter((k) => !en.has(k)));\nif (oneSideOnly.length) {\n  console.error(\"NFR-9: keys in only one language:\", oneSideOnly);\n  process.exit(1);\n}",
               "check": "Delete one key from <code>bn.json</code> and CI goes red naming it. Typing <code>৫০০</code> in quick-add saves <code>50000</code> poisha. In Bangla, no screen shows English except your own account names",
@@ -3891,7 +3413,7 @@
               "id": "21.2",
               "t": "Work in a branch and keep Express alive",
               "why": "Run Express and Nest side by side, so you can stop at any step with nothing broken.",
-              "learn": "This is the strangler pattern: the new app grows beside the old one and takes over piece by piece. The Nest app lives in <code>apps/api-nest</code>, and the Phase 6–16 supertest files are the judge. Never edit a test to make Nest pass — if a test fails, the Nest app is wrong.",
+              "learn": "This is the strangler pattern: the new app grows beside the old one and takes over piece by piece. The Nest app lives in <code>apps/api-nest</code>, and the supertest files from every feature are the judge. Never edit a test to make Nest pass — if a test fails, the Nest app is wrong.",
               "cmd": "git switch -c refactor/nestjs",
               "check": "<code>pnpm --filter @ledger/api test</code> is green on the branch before you add anything"
             },
@@ -3975,7 +3497,7 @@
             {
               "id": "21.9",
               "t": "Rate limits with the throttler guard",
-              "why": "Same two tiers as steps 7.8 and 13.3, declared next to the route they protect.",
+              "why": "Same two tiers as steps F04.4.9 and 13.3, declared next to the route they protect.",
               "learn": "Global guards run in the order you list them. Put <code>AuthGuard</code> first so the throttler can key on the user. Counters live in memory, which is fine for one instance; Phase 23 moves them to Redis.",
               "file": "apps/api-nest/src/http/user-throttler.guard.ts",
               "code": "@Injectable()\nexport class UserThrottlerGuard extends ThrottlerGuard {\n  protected override async getTracker(req: Request): Promise<string> {\n    return req.userId ?? req.ip ?? \"unknown\"; // step 13.3: user when known, else IP\n  }\n}",
@@ -4125,7 +3647,7 @@
             {
               "id": "22.7",
               "t": "Change what one origin makes simpler",
-              "why": "App and API now share one origin, so most of step 8.4's cross-origin cookie settings go away.",
+              "why": "App and API now share one origin, so most of Feature 04's cross-origin cookie settings go away.",
               "learn": "An origin is scheme + host + port; same origin means no CORS and cookies sent normally. The cookie becomes <code>SameSite=Lax</code> with path <code>/api/auth</code>, <code>VITE_API_URL</code> becomes <code>/api</code>, and a Vite proxy makes dev match prod. Add <code>trust proxy</code>, or every request seems to come from Nginx and the IP rate limit lumps everyone together.",
               "check": "In DevTools the <code>rt</code> cookie is <code>SameSite=Lax</code>, <code>Path=/api/auth</code>, HttpOnly and Secure, a refresh keeps you signed in, and the API log shows your real IP",
               "link": [
@@ -4446,7 +3968,6 @@
         { label: "Start here", keys: ["overview", "prd", "frd", "ifc"] },
         { label: "Foundation", keys: ["p0", "p1", "p2", "p3", "p4", "p5"] },
         { label: "Features", keys: ["f01", "f02", "f03", "f04"] },
-        { label: "Being replaced", keys: ["p6", "p7", "p8", "p9"] },
         { label: "Quality and shipping", keys: ["p10", "p11", "p12", "p13", "p14", "p15"] },
         { label: "Extend the app", keys: ["p16", "p17", "p18", "p19", "p20"] },
         { label: "Go deeper", keys: ["p21", "p22", "p23", "p24"] },
@@ -4467,10 +3988,6 @@
           ["Frontend", "F04.5.1"],
           ["Connect and finish", "F04.6"],
         ],
-        p6: [["Shared groundwork", "6.1"], ["Accounts and transactions", "6.3"], ["Errors and tests", "6.10"]],
-        p7: [["Users and tokens", "7.1"], ["User scoping", "7.6"], ["Hardening", "7.8"]],
-        p8: [["Plumbing", "8.0"], ["Auth flow", "8.3"], ["Screens", "8.7"]],
-        p9: [["Report queries", "9.1"], ["Rollups and charts", "9.5"]],
         p10: [["Backend tests", "10.1"], ["Frontend and gates", "10.5"]],
         p11: [["Images", "11.1"], ["Production mode", "11.4"]],
         p12: [["Continuous integration", "12.1"], ["Continuous deployment", "12.6"]],
@@ -4831,8 +4348,8 @@
     <div class="tablewrap"><table>
       <thead><tr><th>Release</th><th>Contains</th><th>When</th></tr></thead>
       <tbody>
-        <tr><td>MVP</td><td>Accounts, manual transactions, derived balances, categories, transaction list, monthly report.</td><td>End of Phase 8</td></tr>
-        <tr><td>V1</td><td>Daily and weekly reports, budgets, cash counting, auto-categorisation rules, charts.</td><td>Phase 9</td></tr>
+        <tr><td>MVP</td><td>Accounts, manual transactions, derived balances, categories, transaction list, monthly report.</td><td>Release v0.1.0 (Features 01–04)</td></tr>
+        <tr><td>V1</td><td>Daily and weekly reports, budgets, cash counting, auto-categorisation rules, charts.</td><td>Release v0.2.0 (Features 05–09)</td></tr>
         <tr><td>V2</td><td>SMS ingestion for bKash and Nagad, parse review queue, reprocessing.</td><td>Phase 16</td></tr>
         <tr><td>V3</td><td>Transfer matching, reconciliation, savings goals, recurring detection, yearly review.</td><td>Phase 17</td></tr>
         <tr><td>V4</td><td>Yearly plan, pots, yearly and carry-forward budgets, scheduled entries, Bangla.</td><td>Phase 20</td></tr>
@@ -4843,7 +4360,7 @@
     <div class="tablewrap"><table>
       <thead><tr><th>Risk</th><th>What you do about it</th></tr></thead>
       <tbody>
-        <tr><td>You stop logging after three weeks</td><td>Ship a usable app by Phase 8, and make cash entry genuinely two taps.</td></tr>
+        <tr><td>You stop logging after three weeks</td><td>Ship a usable app at release v0.1.0, and make cash entry genuinely two taps.</td></tr>
         <tr><td>Cash spending never gets recorded</td><td>Weekly cash count posts the difference to Unaccounted, so the balance stays true.</td></tr>
         <tr><td>Reports come out wrong</td><td>Transfers are excluded from spending by type, with a test that proves it.</td></tr>
         <tr><td>Android blocks SMS reading</td><td>SMS was never the foundation. Manual and CSV import cover it.</td></tr>
@@ -4967,7 +4484,7 @@
         <tr><td>FR-7.2</td><td>Session survives a page refresh and expires safely.</td><td>Short access token, rotating refresh token in an httpOnly cookie.</td></tr>
         <tr><td>FR-7.3</td><td>A user can never read or change another user's data.</td><td>A test requesting another user's transaction by id returns 404.</td></tr>
         <tr><td>FR-7.4</td><td>Export everything as JSON.</td><td>The file contains every account, transaction and entry.</td></tr>
-        <tr><td>FR-7.5</td><td>Delete the account and all its data permanently.</td><td>No row referencing that user survives.</td></tr>
+        <tr><td>FR-7.5</td><td>Delete the account and all its data permanently.</td><td>No row referencing that user survives.</td></tr><tr><td>FR-7.6</td><td>Reset a forgotten password through an emailed link.</td><td>The link works once, expires in 30 minutes, and the reply is the same whether or not the email exists.</td></tr><tr><td>FR-7.7</td><td>Verify the email address after registering.</td><td>An unverified email is shown as unverified; the link works once.</td></tr>
       </tbody>
     </table></div>
 

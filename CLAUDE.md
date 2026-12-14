@@ -204,7 +204,7 @@ docs/
                     and the numbered rules: BR-1..8, FR-1..12, NFR-1..9
   INTERFACES.md     types, API contract, error codes, layer contracts
   SEAMS.md          six small decisions that keep future options open (S1..S6)
-  BACKLOG.md        parked ideas — do not open before Phase 8
+  BACKLOG.md        parked ideas — do not open before release v0.1.0
   features/         after Phase 5, the app is built one feature at a time:
                     README.md = the 8-step template and feature order
                     NN-*.md   = one file per feature, written when you reach it
@@ -213,9 +213,10 @@ docs/
   LEARNING-LOG.md   the learner's own notes, 3–5 lines per phase or feature.
                     Never write it for them
   adr/              decisions that would otherwise get re-argued (0001..0004)
-  phases/           phase-00 .. phase-24, the build plan
+  phases/           00–05 foundation, then 10–24: quality, production and infra
                     20 planning + Bangla · 21 NestJS · 22 own server · 23 scale out · 24 k8s + Terraform
-  RUNBOOK.md        what to do when production breaks
+  archive/          old Phases 6–9: source material for features. Never build from it
+  RUNBOOK.md        what to do when production breaks (created in step 15.7)
 ```
 
 The build plan is also a live page with checkable progress:

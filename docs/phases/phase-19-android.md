@@ -125,7 +125,7 @@ pnpm --filter @ledger/web add @capacitor/preferences capacitor-secure-storage-pl
 
 ```ts
 // on native: hardware-backed secure storage
-// on web:    stays in memory, exactly as before (8.3)
+// on web:    stays in memory, exactly as before (F04.5.2)
 export const tokenStore = Capacitor.isNativePlatform()
   ? {
       get: (k: string) => SecureStorage.get({ key: k }).then((r) => r.value),

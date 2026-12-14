@@ -17,11 +17,11 @@ order lands them automatically.
 | Id     | Seam                                     | Lands in  | Cost now | Cost if skipped                                       |
 | ------ | ---------------------------------------- | --------- | -------- | ----------------------------------------------------- |
 | **S1** | `Money` carries its currency             | step 5.2  | 1 hour   | 2–3 days, with silent wrong-math risk live throughout |
-| **S2** | Background work goes through `enqueue()` | step 9.5  | 20 min   | A refactor across every job call site                 |
+| **S2** | Background work goes through `enqueue()` | Feature 07 | 20 min   | A refactor across every job call site                 |
 | **S3** | Inbound messages have a `source`         | step 16.1 | 1 column | A parallel table and a parallel pipeline per channel  |
-| **S4** | Report shapes declare their currency     | step 9.3  | 10 min   | A shared-type change rippling through both sides      |
+| **S4** | Report shapes declare their currency     | Feature 07 | 10 min   | A shared-type change rippling through both sides      |
 | **S5** | `settings jsonb` on `users`              | step 4.4  | 1 column | A migration every time you add a preference toggle    |
-| **S6** | Every UI string goes through `t()`       | step 8.0  | 1 hour   | Touching every component to add Bangla later          |
+| **S6** | Every UI string goes through `t()`       | Feature 01 | 1 hour   | Touching every component to add Bangla later          |
 
 ---
 
@@ -108,7 +108,7 @@ it("BR-2: refuses to add different currencies", () => {
 
 ## S2 · Background work goes through one function
 
-**Lands in:** step 9.5 · **Opens:** B2 job queue, B4 imports, B5 email · **Cost: ~20 min**
+**Lands in:** Feature 07 (reports) · **Opens:** B2 job queue, B4 imports, B5 email · **Cost: ~20 min**
 
 ### The problem
 
@@ -143,7 +143,7 @@ const handlers: Record<JobName, (payload: any) => Promise<void>> = {
 **Never call a background task directly from a route or a service.** Always
 `enqueue("rollup", { userId, from, to })`.
 
-Backdated transactions in step 9.6 become `enqueue("rollup", …)` rather than an
+Backdated transactions (Feature 07) become `enqueue("rollup", …)` rather than an
 `await rollupRange(…)`. Same behaviour today, one-file swap tomorrow.
 
 ---
@@ -187,7 +187,7 @@ Adding a channel becomes "add templates", not "add a subsystem".
 
 ## S4 · Report shapes declare their currency
 
-**Lands in:** step 9.3 · **Opens:** B6 multi-currency · **Cost: ~10 min**
+**Lands in:** Feature 07 (reports) · **Opens:** B6 multi-currency · **Cost: ~10 min**
 
 ### The problem
 
@@ -256,12 +256,12 @@ the system _computes_.
 
 ## S6 · Every UI string goes through `t()`
 
-**Lands in:** step 8.0 · **Opens:** FR-10 Bangla and English · **Cost: ~1 hour**
+**Lands in:** Feature 01 · **Opens:** FR-10 Bangla and English · **Cost: ~1 hour**
 
 ### The problem
 
 A screen written with hard-coded text — `<button>Save</button>` — must be opened and
-edited again to add a second language. By Phase 9 that is every component in the app.
+edited again to add a second language. By Feature 07 that is every component in the app.
 This is exactly the kind of change a seam is for: cheap on day one, a week of tedious
 edits later.
 
@@ -295,7 +295,7 @@ the translation.
 1. **Interface text goes through `t()`. User data never does** (FR-10.5). "Bazar" is the
    user's category name, not a key.
 2. **Money and dates never go through `t()`.** They go through the one formatter from
-   step 8.11, which takes the locale. `bn-BD` gives ১,০০,০০০.০০৳ with lakh grouping;
+   Feature 01, which takes the locale. `bn-BD` gives ১,০০,০০০.০০৳ with lakh grouping;
    `en-BD` gives BDT 100,000.00 with western grouping — pick deliberately (checked with
    Node 22, 2026-12-11).
 3. **The API sends codes, not sentences.** Error `code` values (INTERFACES §2) are
@@ -310,12 +310,12 @@ Listed so the question does not get re-asked. These are all free to add later.
 | Future item                | Why no seam                                                                                                        |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Receipt photos (B7)        | New table, new endpoint. Nothing existing changes                                                                  |
-| Full-text search (B8)      | `?q=` exists from step 6.5. Swap the internals, keep the contract                                                  |
+| Full-text search (B8)      | `?q=` exists from Feature 03. Swap the internals, keep the contract                                                  |
 | Email and alerts (B5)      | Covered by S5 plus two nullable columns                                                                            |
 | Public API, webhooks (B11) | Purely additive                                                                                                    |
 | Realtime (B10)             | SSE bolts on beside the existing API                                                                               |
 | Household accounts (B9)    | Already covered — every query goes through a repository taking `userId` first, so it becomes a rename in one layer |
-| Volume (B1)                | Already covered — cursor pagination from step 6.5                                                                  |
+| Volume (B1)                | Already covered — cursor pagination from Feature 03                                                                  |
 | Caching (B12)              | Should never be built speculatively. Measure first                                                                 |
 
 Seven of twelve need nothing. That is the point: you are not carrying architecture for

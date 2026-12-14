@@ -66,9 +66,9 @@ Feature 13, once the basics are second nature.
 from the same Zod schemas with `@asteasolutions/zod-to-openapi` and served at `/docs`.
 Feature 01 sets it up.
 
-The old phase files stay. They are the **source material**: a feature file reuses their
-code and explanations, regrouped by feature. Until a feature is written, build from the
-old steps it replaces.
+The old Phases 6–9 are in `docs/archive/`. They are the **source material**: a feature file reuses their
+code and explanations, regrouped by feature. When you reach a feature that is not written yet, get it written
+first; do not build from the archive.
 
 ---
 

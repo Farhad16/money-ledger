@@ -78,7 +78,7 @@ Run it with `VUS=10`, then 50, then 100, until p95 or the error rate breaks. Wri
 
 **Learn this:**
 
-- **Stateless** means an instance keeps nothing between requests that another instance would need. Your API already is: the access token is a JWT the client sends every time, and refresh tokens live in Postgres (7.4). So you need no **sticky sessions** — the trick of always sending one user to the same instance, which apps that keep sessions in memory depend on.
+- **Stateless** means an instance keeps nothing between requests that another instance would need. Your API already is: the access token is a JWT the client sends every time, and refresh tokens live in Postgres (F04.4.8). So you need no **sticky sessions** — the trick of always sending one user to the same instance, which apps that keep sessions in memory depend on.
 - An Nginx **upstream** is a named group of servers. Nginx **load balances**: it spreads requests across them, round-robin by default.
 - `max_fails=3 fail_timeout=10s` is a **passive health check**: after three failures, Nginx skips that instance for 10 seconds. Free Nginx has no **active** checks (calling `/ready` on a timer); that is an NGINX Plus feature. Docker's healthcheck and the deploy script do the active part.
 - Honest expectation: Node runs your code on one CPU core. Two instances on a 2-vCPU box can almost double throughput if the API was the bottleneck, and change nothing if Postgres was. Your baseline tells you which.

@@ -67,7 +67,7 @@ budget        + period text default 'month', CHECK in ('month', 'year')        F
               + carry_forward boolean default false
               CHECK (not carry_forward or period = 'month')                    FR-5.7
 category      + parent_id uuid -> category(id)                                 FR-5.5
-                (raw sql "add column if not exists": step 6.9 may have added it)
+                (raw sql "add column if not exists": Feature 05 may have added it)
 savings_goal  + months_of_spending int CHECK 1-24; target_minor now nullable    FR-11.6
 schedule      (id, user_id, name, frequency CHECK weekly|monthly|yearly,       FR-12.1
                next_due_on date, template jsonb, is_paused boolean default false)
@@ -249,7 +249,7 @@ export async function spendByParentCategory(userId: string, range: Range) {
     .select(["p.id as categoryId", "p.name", (eb) => eb.fn.sum<string>("e.amount_minor").as("minor")])
     .where("t.user_id", "=", userId) // BR-7
     .where("a.type", "=", "expense") // BR-5
-    // ...status and date filters exactly as in step 9.1
+    // ...status and date filters exactly as in Feature 07
     .groupBy(["p.id", "p.name"])
     .execute();
 }
@@ -312,7 +312,7 @@ export async function totalsByRange(userId: string, ranges: Range[]) {
 }
 ```
 
-`reportService.yearly(userId, planYear)` builds the 12 ranges, turns rows into `months[]` (flip the income sign as in step 9.2, `savedMinor = income − expense`), and adds `plan` (20.8) and `yearlyBudgets` (period `'year'`, spent over the whole plan year). Income history (FR-4.7) runs the same query filtered to one income account, one range per month. Monthly budgets with `carryForward` now report `availableThisMonth(...)` as their `budgetMinor`, fed by this query for the earlier months of the plan year.
+`reportService.yearly(userId, planYear)` builds the 12 ranges, turns rows into `months[]` (flip the income sign as in Feature 07, `savedMinor = income − expense`), and adds `plan` (20.8) and `yearlyBudgets` (period `'year'`, spent over the whole plan year). Income history (FR-4.7) runs the same query filtered to one income account, one range per month. Monthly budgets with `carryForward` now report `availableThisMonth(...)` as their `budgetMinor`, fed by this query for the earlier months of the plan year.
 
 **Check it works:** `GET /reports/yearly?planYear=2026` with a July start returns 12 months from `2026-07` to `2027-06`, and the sum of the 12 `savedMinor` values equals income minus expense over the whole year (FR-4.8)
 
@@ -340,7 +340,7 @@ export const createPlanItemSchema = z.object({
 });
 ```
 
-**File:** `apps/api/src/http/routes/plan.ts` — same three-line handlers as step 6.3: `GET /`, `POST /items`, `PATCH /items/:id`, `DELETE /items/:id` (204). The pot's `monthlyRateMinor` is its net inflow over the last three complete months, divided by 3. Keep one pot per plan item: two items sharing a pot would each look funded by the same money.
+**File:** `apps/api/src/http/routes/plan.ts` — same three-line handlers as Feature 01: `GET /`, `POST /items`, `PATCH /items/:id`, `DELETE /items/:id` (204). The pot's `monthlyRateMinor` is its net inflow over the last three complete months, divided by 3. Keep one pot per plan item: two items sharing a pot would each look funded by the same money.
 
 FR-11.6: `POST /goals` accepts `monthsOfSpending` instead of `targetMinor`. On read, the target is `emergencyFundTarget(lastSixCompleteMonths, months)`, so it moves when your spending moves.
 
@@ -388,7 +388,7 @@ async confirm(userId: string, id: string, input: { dueOn: string; amountMinor?: 
 
 ## 20.10 Save language and year start to the profile
 
-**Why:** FR-10.1 and FR-11.7. Phase 8 kept the language in `localStorage`, so a second phone opened in English. The profile is the one place every device reads.
+**Why:** FR-10.1 and FR-11.7. Feature 01 kept the language in `localStorage`, so a second phone opened in English. The profile is the one place every device reads.
 
 **Learn this:** S5's rule decides where each value goes. `locale` only changes what you **see**, so it goes in `settings jsonb`. `yearStartMonth` changes how money is **grouped**, so it is a real column with a `CHECK`. PostgreSQL's `||` merges two jsonb objects, so saving `locale` keeps every other setting.
 
@@ -422,7 +422,7 @@ On the web, after `GET /me` succeeds, call `i18n.changeLanguage(me.settings.loca
 **Learn this:** Three things change with the language, and only one of them is `t()`:
 
 - **Words** come from `bn.json`. User data — "Bazar", "City Bank" — is never translated (FR-10.5).
-- **Numbers** come from the step 8.11 formatter. `Intl.NumberFormat("bn-BD", { style: "currency", currency: "BDT" }).format(100000.5)` gives `১,০০,০০০.৫০৳` with lakh grouping; `en-BD` gives `BDT 100,000.50` (FR-10.2).
+- **Numbers** come from the money formatter built in Feature 01. `Intl.NumberFormat("bn-BD", { style: "currency", currency: "BDT" }).format(100000.5)` gives `১,০০,০০০.৫০৳` with lakh grouping; `en-BD` gives `BDT 100,000.50` (FR-10.2).
 - **Dates** use `Intl.DateTimeFormat` with the same locale, so April 2027 shows `এপ্রিল ২০২৭` (FR-10.4).
 
 Many systems lack a good Bangla font, and the browser's fallback renders conjunct letters badly. Self-host one so it also works offline (Phase 18):
