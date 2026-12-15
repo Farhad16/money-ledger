@@ -16,6 +16,13 @@ Make the thing that runs on your laptop identical to the thing that runs in prod
 
 **Learn this:** Three rules for a production image. Copy lockfiles before source so Docker can cache the install layer. Use a multi-stage build so no compiler ships. Never run as root — a container escape then gets a user with no privileges.
 
+Two fixes the Phase 3 file needs by now:
+
+- Node refuses to run `.ts` files inside `node_modules` (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`). Since step 3.9, `@ledger/shared` has an `exports` map: development reads `src/`, production reads `dist/`. `pnpm --filter "@ledger/api..." build` builds shared's `dist/` first, then the API.
+- pnpm 10 refuses `pnpm deploy` for a package with workspace dependencies (`ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE`). `--legacy` keeps the old behaviour.
+
+Create `.dockerignore` from step 11.3 first, so your local `node_modules` is not copied in by `COPY . .`.
+
 **File:** `apps/api/Dockerfile`
 
 ```dockerfile
@@ -28,8 +35,10 @@ COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm --filter @ledger/api build
-RUN pnpm deploy --filter @ledger/api --prod /out
+# "...": build @ledger/api and what it depends on (@ledger/shared → dist), see step 3.9
+RUN pnpm --filter "@ledger/api..." build
+# --legacy: pnpm 10 otherwise refuses a package with workspace dependencies
+RUN pnpm deploy --legacy --filter @ledger/api --prod /out
 
 FROM node:22-alpine
 WORKDIR /app
@@ -47,7 +56,7 @@ docker build -f apps/api/Dockerfile -t ledger-api .
 docker image ls ledger-api
 ```
 
-**Check it works:** The image is under about 200 MB, and `docker inspect` shows the user is `node`, not root
+**Check it works:** The image is under about 200 MB, `docker inspect` shows the user is `node`, not root, and `docker run --rm ledger-api ls node_modules/@ledger/shared/dist` lists `index.js` (step 3.9's `exports` sends production to it)
 
 **Read:** https://docs.docker.com/build/building/best-practices/
 
@@ -90,7 +99,7 @@ COPY . .
 RUN pnpm install --frozen-lockfile
 ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
-RUN pnpm --filter @ledger/web build
+RUN pnpm --filter "@ledger/web..." build
 
 FROM nginx:alpine
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
@@ -98,7 +107,12 @@ COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080
 ```
 
-**Check it works:** Load the app, navigate to `/transactions`, press refresh — the page loads instead of 404ing
+```bash
+docker build -f apps/web/Dockerfile --build-arg VITE_API_URL=http://localhost:4000 -t ledger-web .
+docker run --rm -p 8080:8080 ledger-web
+```
+
+**Check it works:** Open `http://localhost:8080`, navigate to `/transactions`, press refresh — the page loads instead of 404ing
 
 ---
 
@@ -138,6 +152,13 @@ docker build -f apps/api/Dockerfile -t ledger-api . 2>&1 | grep "transferring co
 **Why:** One command brings up the whole system exactly as it runs in production. Priceless for debugging something you cannot reproduce.
 
 **Learn this:** `depends_on` with `condition: service_healthy` waits for the database to actually accept connections, not just for the container to exist. Without it your API starts, fails to connect, and crash-loops.
+
+`${DB_PASSWORD}` and `${JWT_SECRET}` come from a `.env` file next to the compose file. Without it both are empty: PostgreSQL refuses to start with no password, and the API refuses a `JWT_SECRET` shorter than 32 characters. `.gitignore` (1.1) and `.dockerignore` (11.3) already keep `.env` out.
+
+```bash
+# repo root .env: real random values, never committed
+printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -base64 48)" > .env
+```
 
 **File:** `docker-compose.prod.yml`
 
@@ -195,25 +216,39 @@ volumes:
 
 **Learn this:** Run migrations as a separate step, not inside the app's startup. If two containers start at once they would both migrate, and racing migrations corrupt the schema version table.
 
-**File:** `docker-compose.prod.yml` (add this service)
+The CLI from step 4.4 compiles to `dist/db/migrate-cli.js`. (`dist/db/migrate.js` only exports a function: running it does nothing and exits 0.) It imports `config.ts`, so it needs the same environment as the API, or config validation stops it.
+
+**File:** `docker-compose.prod.yml` — add the `migrate` service under `services:`, and make `api` wait for it
 
 ```yaml
-migrate:
-  build:
-    context: .
-    dockerfile: apps/api/Dockerfile
-  command: ["node", "dist/db/migrate.js"]
-  environment:
-    DATABASE_URL: postgres://ledger:${DB_PASSWORD}@db:5432/ledger
-  depends_on:
-    db:
-      condition: service_healthy
-  restart: "no"
+services:
+  # db: unchanged
 
-# then api depends_on migrate with condition: service_completed_successfully
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["node", "dist/db/migrate-cli.js"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://ledger:${DB_PASSWORD}@db:5432/ledger
+      WEB_ORIGIN: http://localhost:8080
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    # build, environment, ports, restart: unchanged
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 ```
 
-**Check it works:** Wipe the volume, bring the stack up — migrations run once, then the API starts healthy
+The migrations in `apps/api/migrations/` stay `.ts` files. Node 22 runs them directly (type stripping) because they are not inside `node_modules`.
+
+**Check it works:** `docker compose -f docker-compose.prod.yml down -v`, then `up --build` — the `migrate` log shows one `Success:` line per migration and exits 0, then the API starts healthy
 
 ---
 

@@ -41,10 +41,10 @@ pnpm --filter @ledger/api add -D typescript@^6 tsx @types/express @types/node
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@ledger/shared": "workspace:^",
+    "@ledger/shared": "workspace:*",
     "express": "^5"
   },
   "devDependencies": {
@@ -165,7 +165,7 @@ const schema = z.object({
 
 const parsed = schema.safeParse(process.env);
 if (!parsed.success) {
-  console.error("Bad environment config:", z.treeifyError(parsed.error));
+  console.error(`Bad environment config:\n${z.prettifyError(parsed.error)}`);
   process.exit(1);
 }
 
@@ -186,8 +186,32 @@ WEB_ORIGIN=http://localhost:5173
 cp apps/api/.env.example apps/api/.env
 ```
 
+`config.ts` only runs when something imports it. Make `server.ts` read the port from it, so
+the check happens on boot.
+
+**File:** `apps/api/src/server.ts` (replace the whole file)
+
+```ts
+import { createApp } from "./app.js";
+import { config } from "./config.js";
+
+const app = createApp();
+
+app.listen(config.PORT, () => {
+  console.log(`listening on ${config.PORT}`);
+});
+```
+
 **Check it works:** Remove `DATABASE_URL` from `apps/api/.env` — the server exits immediately
-with a readable error
+with:
+
+```text
+Bad environment config:
+✖ Invalid input: expected string, received undefined
+  → at DATABASE_URL
+```
+
+Put the line back after.
 
 **Read:** https://12factor.net/config
 
@@ -197,15 +221,22 @@ with a readable error
 
 **Why:** Every deploy platform pings this to decide whether your app is alive. It is also the first thing you will ever deploy.
 
-**File:** `apps/api/src/app.ts`
+**Learn this:** `currency` comes from `@ledger/shared`. It is the first value the api imports
+from the shared package while running, not just as a type — step 3.9 needs that to work
+inside Docker too.
+
+**File:** `apps/api/src/app.ts` (the import at the top; the route inside `createApp`, before `return app`)
 
 ```ts
+import { CURRENCY } from "@ledger/shared";
+
 app.get("/health", (_req, res) => {
-  res.json({ status: "ok", uptime: process.uptime() });
+  res.json({ status: "ok", currency: CURRENCY, uptime: process.uptime() });
 });
 ```
 
-**Check it works:** `curl localhost:4000/health` returns JSON with `"status":"ok"`
+**Check it works:** `curl localhost:4000/health` returns JSON with `"status":"ok"` and
+`"currency":"BDT"`
 
 ---
 
@@ -300,17 +331,26 @@ pnpm --filter @ledger/api add pino pino-http
 pnpm --filter @ledger/api add -D pino-pretty
 ```
 
+Two details the compiler enforces:
+
+- `import { pinoHttp }` with braces. pino-http is a CommonJS package; under `NodeNext` its
+  default import is the whole module object, and TypeScript says "This expression is not callable".
+- `exactOptionalPropertyTypes` (base tsconfig) forbids `transport: undefined`. Spread the key in
+  only when you want it.
+
 **File:** `apps/api/src/logger.ts`
 
 ```ts
 import pino from "pino";
-import pinoHttp from "pino-http";
+import { pinoHttp } from "pino-http";
 import { randomUUID } from "node:crypto";
 import { config } from "./config.js";
 
+const isProduction = config.NODE_ENV === "production";
+
 export const logger = pino({
-  level: config.NODE_ENV === "production" ? "info" : "debug",
-  transport: config.NODE_ENV === "production" ? undefined : { target: "pino-pretty" },
+  level: isProduction ? "info" : "debug",
+  ...(isProduction ? {} : { transport: { target: "pino-pretty" } }),
   // Set-Cookie carries the refresh token from Feature 04 on. Redact it now, before it exists.
   redact: ["req.headers.authorization", "req.headers.cookie", 'res.headers["set-cookie"]'],
 });
@@ -321,6 +361,16 @@ export const httpLogger = pinoHttp({
 });
 ```
 
+**File:** `apps/api/src/app.ts` — register it as the **first** middleware, so every request is
+logged and has `req.log`
+
+```ts
+import { httpLogger } from "./logger.js";
+
+// first line after `const app = express();`
+app.use(httpLogger);
+```
+
 **File:** `apps/api/src/middleware/errorHandler.ts` — swap the `console.error` line
 
 ```ts
@@ -329,7 +379,9 @@ export const httpLogger = pinoHttp({
 
 `req.log` exists only once `httpLogger` runs, which is why 3.5 used `console.error`.
 
-**Check it works:** Every request logs one line with a `reqId`, and the auth header shows as `[Redacted]`
+**Check it works:** `curl localhost:4000/health -H 'authorization: Bearer x'` makes the dev
+server log a "request completed" entry with a `req.id`, and the auth header shows as
+`[Redacted]`. (pino-pretty spreads it over several lines in dev; in production it is one JSON line.)
 
 **Read:** https://getpino.io/
 
@@ -346,17 +398,15 @@ pnpm --filter @ledger/api add helmet cors
 pnpm --filter @ledger/api add -D @types/cors
 ```
 
-**File:** `apps/api/src/app.ts`
+**File:** `apps/api/src/app.ts` (right after `app.use(httpLogger)`, before `express.json`)
 
 ```ts
 import helmet from "helmet";
 import cors from "cors";
 import { config } from "./config.js";
-import { httpLogger } from "./logger.js";
 
 app.use(helmet());
 app.use(cors({ origin: config.WEB_ORIGIN, credentials: true }));
-app.use(httpLogger);
 ```
 
 **Check it works:** `curl -I localhost:4000/health` shows headers like `x-content-type-options`
@@ -371,7 +421,8 @@ app.use(httpLogger);
 
 **Learn this:** Order matters in Express. The 404 handler goes after all routes; the error handler goes last of all.
 
-**File:** `apps/api/src/app.ts` (at the very end of createApp)
+**File:** `apps/api/src/app.ts` (at the very end of createApp — the 404 handler goes just
+above the `app.use(errorHandler)` you added in 3.5)
 
 ```ts
 app.use((_req, res) => {
@@ -380,9 +431,24 @@ app.use((_req, res) => {
 app.use(errorHandler);
 ```
 
-**File:** `apps/api/src/server.ts` (change `app.listen(...)` to `const server = app.listen(...)`, then add)
+Express 5 calls the `listen` callback with an error when the port is busy. Without the
+`if (err) throw err` line it prints "listening on 4000" even when it is not listening — easy
+to hit when an old `dev` or a container still holds port 4000.
+
+**File:** `apps/api/src/server.ts` (replace the whole file)
 
 ```ts
+import { createApp } from "./app.js";
+import { config } from "./config.js";
+import { logger } from "./logger.js";
+
+const app = createApp();
+
+const server = app.listen(config.PORT, (err) => {
+  if (err) throw err;
+  logger.info(`listening on ${config.PORT}`);
+});
+
 const shutdown = (signal: string) => {
   logger.info({ signal }, "shutting down");
   server.close(() => process.exit(0));
@@ -403,6 +469,85 @@ process.on("SIGINT", () => shutdown("SIGINT"));
 
 **Learn this:** A multi-stage build compiles in a big image and copies only the result into a small one. Your final image ships no compiler and no dev dependencies.
 
+- `.dockerignore` stops `COPY . .` from copying your Mac's `node_modules` over the ones
+  installed in the image, and from baking `apps/api/.env` — your secrets — into it.
+- `pnpm deploy` copies one package and its production dependencies into `/out`. Since pnpm 10
+  it needs `--legacy` here; without it the build stops with `ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE`.
+
+**Shared must be JavaScript in production.** `@ledger/shared` points at `src/index.ts`. That
+is fine in dev: tsx and Vite run TypeScript. In the image, `pnpm deploy` puts shared inside
+`node_modules`, and Node refuses to run `.ts` there — the container dies with
+`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`.
+
+The fix is an `exports` map with three entries. Each tool picks the first one it understands:
+
+- `types` — TypeScript and your editor read the source. Change a type in shared and the
+  api and web see it at once, with no build.
+- `development` — tsx (with `--conditions=development`), Vite's dev server and Vitest run the
+  source. Still no build while you work.
+- `default` — everything else, like plain `node dist/server.js` and `vite build`, gets the
+  compiled `dist/index.js`. So shared now needs a `build` script, and shared must be built
+  before the api.
+
+`--filter "@ledger/api..."` means "the api and everything it depends on". pnpm builds them in
+order: shared first, then the api.
+
+**File:** `packages/shared/package.json` (replace the whole file)
+
+```json
+{
+  "name": "@ledger/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  }
+}
+```
+
+**File:** `packages/shared/tsconfig.build.json`
+
+```json
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "exclude": ["src/**/*.test.ts"]
+}
+```
+
+```bash
+# tsx must ask for the development entry, or it looks for dist/ that does not exist in dev
+npm pkg set scripts.dev="tsx watch --conditions=development src/server.ts" --prefix apps/api
+pnpm --filter "@ledger/api..." build
+```
+
+`pnpm dev` keeps working with no `dist/` at all, and `curl localhost:4000/health` still shows
+`"currency":"BDT"`. After the build, `cd apps/api && node dist/server.js` serves the same
+answer from compiled JavaScript.
+
+**File:** `.dockerignore` (repo root — the build context)
+
+```
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+.git
+```
+
 **File:** `apps/api/Dockerfile`
 
 ```dockerfile
@@ -414,8 +559,8 @@ COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm --filter @ledger/api build
-RUN pnpm deploy --filter @ledger/api --prod /out
+RUN pnpm --filter "@ledger/api..." build
+RUN pnpm deploy --filter @ledger/api --prod --legacy /out
 
 FROM node:22-alpine
 WORKDIR /app
@@ -426,12 +571,21 @@ EXPOSE 4000
 CMD ["node", "dist/server.js"]
 ```
 
+Stop `pnpm dev` first — the container needs port 4000.
+
+`-e NODE_ENV=production` matters: your `.env` says `development`, and `--env-file` would
+override the Dockerfile's `ENV`. In development the logger loads `pino-pretty`, which is a
+dev dependency and is not in the image, so the container crashes with
+`unable to determine transport target for "pino-pretty"`.
+
 ```bash
 docker build -f apps/api/Dockerfile -t ledger-api .
-docker run --rm -p 4000:4000 --env-file apps/api/.env ledger-api
+docker run --rm -p 4000:4000 --env-file apps/api/.env -e NODE_ENV=production ledger-api
 ```
 
-**Check it works:** `curl localhost:4000/health` works against the container
+**Check it works:** `curl localhost:4000/health` against the container returns
+`"currency":"BDT"` — proof that shared runs as compiled JavaScript — and the container logs
+plain JSON lines
 
 **Read:** https://docs.docker.com/reference/dockerfile/
 
@@ -452,7 +606,9 @@ docker run --rm -p 4000:4000 --env-file apps/api/.env ledger-api
 # install flyctl, then from the repo root:
 fly auth signup
 fly launch --dockerfile apps/api/Dockerfile --no-deploy
-fly secrets set DATABASE_URL=... WEB_ORIGIN=...
+# no database until Phase 4, but config.ts refuses to boot without these two;
+# WEB_ORIGIN must be a full URL — step 3.11 replaces it with the real one
+fly secrets set DATABASE_URL=postgres://placeholder WEB_ORIGIN=https://example.com
 fly deploy
 ```
 
@@ -466,13 +622,74 @@ fly deploy
 
 **Why:** Now both halves are live and talking. Everything after this is filling them in.
 
-```
-# Cloudflare Pages > Connect to Git > repo: money-ledger
-# Build command:      pnpm --filter @ledger/web build
-# Build output:       apps/web/dist
-# Environment:        VITE_API_URL=https://<your-app>.fly.dev
+**Learn this:** Nothing on screen calls the API yet, so first add a small component that does.
+It is your first `useQuery`: React Query calls `fetchHealth`, and gives you `isPending`,
+`isError` and `data` instead of a `useEffect` and three `useState`s.
+
+**File:** `apps/web/src/components/ApiStatus.tsx`
+
+```tsx
+import { useQuery } from "@tanstack/react-query";
+import { env } from "@/env";
+
+async function fetchHealth(): Promise<{ status: string }> {
+  const res = await fetch(`${env.VITE_API_URL}/health`);
+  if (!res.ok) throw new Error(`GET /health failed: ${res.status}`);
+  return res.json();
+}
+
+export function ApiStatus() {
+  const health = useQuery({ queryKey: ["health"], queryFn: fetchHealth });
+
+  if (health.isPending) return <span>API: checking…</span>;
+  if (health.isError) return <span>API: unreachable</span>;
+  return <span>API: {health.data.status}</span>;
+}
 ```
 
-**Check it works:** Your deployed site fetches `/health` and shows the status on screen
+**File:** `apps/web/src/components/Layout.tsx` — show it in the header
+
+```tsx
+import { Outlet } from "react-router-dom";
+import { ApiStatus } from "./ApiStatus";
+import styles from "./Layout.module.css";
+
+export function Layout() {
+  return (
+    <>
+      <header className={styles.header}>
+        Money Ledger · <ApiStatus />
+      </header>
+      <main className={styles.content}>
+        <Outlet />
+      </main>
+    </>
+  );
+}
+```
+
+Check it locally first: run `pnpm dev` and open `http://localhost:5173` — the header says
+`API: ok`. Commit and push, then:
+
+The build command uses `"@ledger/web..."` for the same reason as the Dockerfile: `vite build`
+reads shared's `default` entry, `dist/`, so shared must be built first once the web app
+imports it.
+
+```
+# Cloudflare Pages > Connect to Git > repo: money-ledger
+# Build command:      pnpm --filter "@ledger/web..." build
+# Build output:       apps/web/dist
+# Environment:        VITE_API_URL=https://<your-app>.fly.dev
+#                     NODE_VERSION=22      (Vite 8 needs Node 20.19+ or 22.12+)
+```
+
+CORS only lets your own site call the API. Once Pages gives you a URL, tell the API about it:
+
+```bash
+fly secrets set WEB_ORIGIN=https://<your-project>.pages.dev
+```
+
+**Check it works:** Your deployed site shows `API: ok` in the header. `API: unreachable` plus
+a CORS error in the browser console means `WEB_ORIGIN` does not match the Pages URL exactly.
 
 **Read:** https://developers.cloudflare.com/pages/framework-guides/deploy-a-vite-site/

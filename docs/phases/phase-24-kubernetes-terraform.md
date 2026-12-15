@@ -196,6 +196,8 @@ kubectl create secret generic ledger-api-secrets \
 
 A **Secret** is only base64-encoded, not encrypted. Anyone who can read Secrets in the namespace can read the values. That is why you create it by hand and never commit it.
 
+No `REDIS_URL`: it is optional (23.4), so each Pod keeps its own rate-limit counters. Fine for a lab.
+
 **Check it works:** `kubectl get secret ledger-api-secrets` exists, and `psql` on the VM shows B1's transactions
 
 **Read:** https://kubernetes.io/docs/concepts/configuration/secret/
@@ -314,7 +316,7 @@ ingress: { host: api.yourdomain.com }
           readinessProbe: { httpGet: { path: {{ .Values.probes.readinessPath }}, port: 4000 } }
 ```
 
-**File:** `infra/helm/ledger-api/templates/migrate-job.yaml` — a `batch/v1` Job with `restartPolicy: Never`, the same image, `command: ["node", "dist/db/migrate.js"]`, only the Secret in `envFrom` (hooks run before the chart's ConfigMap exists), and these annotations:
+**File:** `infra/helm/ledger-api/templates/migrate-job.yaml` — a `batch/v1` Job with `restartPolicy: Never`, the same image, `command: ["node", "dist/db/migrate-cli.js"]` (`migrate.js` only defines the function, step 4.4), the Secret in `envFrom`, and `NODE_ENV` and `WEB_ORIGIN` from `.Values.config` written into `env:` directly. Hooks run before the chart's ConfigMap exists, and `config.ts` refuses to start without `WEB_ORIGIN`. Add these annotations:
 
 ```yaml
 "helm.sh/hook": pre-install,pre-upgrade
@@ -388,6 +390,6 @@ terraform apply -var k8s_lab=false        # the plan must say "0 to add, 0 to ch
 
 What it cost you this phase: a control plane using memory on a small VM, a second way to describe the same app, more ways for a deploy to fail, and a cluster that needs patching like any server. For one user, one API and one database, Compose on one VPS (Phases 22–23) does everything you need. Terraform is different. It made the server rebuildable, and it costs nothing when you are not using it. Keep it.
 
-**File:** `docs/adr/0006-back-to-compose.md` — status Accepted: production stays on Compose; Terraform stays for the server; the Helm chart stays in the repo as a record, not deployed. "Revisit when" names the conditions above.
+**File:** `docs/adr/0007-back-to-compose.md` — status Accepted: production stays on Compose; Terraform stays for the server; the Helm chart stays in the repo as a record, not deployed. "Revisit when" names the conditions above.
 
 **Check it works:** Production still runs on Compose. `infra/terraform` can rebuild it. The ADR says what would make you choose Kubernetes for real

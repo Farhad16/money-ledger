@@ -69,7 +69,16 @@ const config: CapacitorConfig = {
 export default config;
 ```
 
-**Check it works:** The app builds in Android Studio and runs on your phone over USB, showing your real ledger
+Build with an **absolute** `VITE_API_URL` (`https://api.yourdomain.com`). Inside the app the
+page is `https://localhost`, so a relative `/api` (Phase 22) would point at the phone itself.
+
+The WebView treats the `rt` cookie (F04.2) as a **third-party** cookie: the page is
+`https://localhost`, the API another site. If a reload in the app logs you out, that is why.
+Capacitor's `CapacitorHttp` plugin sends `fetch` through Android's own HTTP client, which keeps
+cookies natively: add `plugins: { CapacitorHttp: { enabled: true } }` to the config (check
+current Capacitor docs), and add `https://localhost` to the API's CORS origins (13.2).
+
+**Check it works:** The app builds in Android Studio and runs on your phone over USB, showing your real ledger, and stays logged in after you close and reopen it
 
 ---
 
@@ -89,9 +98,14 @@ export default config;
 class SmsPlugin : Plugin() {
   // BroadcastReceiver on SMS_RECEIVED_ACTION
   // filter by sender: bKash, NAGAD, your bank
-  // notifyListeners("smsReceived", JSObject().put("sender", from).put("body", text))
+  // notifyListeners("smsReceived", JSObject().put("sender", from).put("body", text)
+  //   .put("receivedAt", Instant.ofEpochMilli(sms.timestampMillis).toString()))
 }
 ```
+
+**File:** `apps/web/src/offline/plugins/smsReader.ts` — the JavaScript side of the plugin:
+`export const SmsReader = registerPlugin<SmsReaderPlugin>("SmsReader")`, with an interface that
+types `addListener("smsReceived", …)`.
 
 **File:** `apps/web/src/offline/smsBridge.ts`
 
@@ -99,11 +113,16 @@ class SmsPlugin : Plugin() {
 import { SmsReader } from "./plugins/smsReader";
 
 SmsReader.addListener("smsReceived", async ({ sender, body, receivedAt }) => {
-  // exactly the same outbox path as everything else:
+  // the same outbox as everything else (18.7):
   // queue it, sync it, and Phase 16's content hash stops any duplicate
   await queueIngest({ sender, body, receivedAt });
 });
 ```
+
+`queueIngest` is new: it puts an outbox item with `path: "/ingest"`, `body: { messages: [m] }`
+and `auth: "device"`. `/ingest` wants `Authorization: Device <token>` (16.2), not the Bearer
+token `api()` adds, so `sync()` (18.8) sends `auth: "device"` items with a plain `fetch` and the
+device token from 19.4.
 
 **Check it works:** Spend ৳10 on bKash with MacroDroid uninstalled — the transaction still appears
 
@@ -111,14 +130,14 @@ SmsReader.addListener("smsReceived", async ({ sender, body, receivedAt }) => {
 
 ---
 
-## 19.4 Store the tokens in the Android Keystore
+## 19.4 Store the device token in the Android Keystore
 
-**Why:** In a WebView, a token in JavaScript memory is no safer than in a browser. Native storage is hardware-backed.
+**Why:** 19.3 needs the device token from 16.2 on the phone, and it lives for months. Plain storage (`localStorage`) is readable by any script on the page. Native storage is hardware-backed.
 
-**Learn this:** The Keystore keeps keys in a separate secure chip where even a rooted phone cannot read them directly. This is the one genuine security upgrade the native shell gives you.
+**Learn this:** The Keystore keeps keys in a separate secure chip where even a rooted phone cannot read them directly. This is the one genuine security upgrade the native shell gives you. The login tokens do not move here: the refresh token is an httpOnly cookie that JavaScript cannot read (F04.2), and the access token stays in memory.
 
 ```bash
-pnpm --filter @ledger/web add @capacitor/preferences capacitor-secure-storage-plugin
+pnpm --filter @ledger/web add capacitor-secure-storage-plugin   # 0.15: supports Capacitor 9
 ```
 
 **File:** `apps/web/src/auth/tokenStore.ts`
@@ -135,7 +154,9 @@ export const tokenStore = Capacitor.isNativePlatform()
   : memoryStore;
 ```
 
-**Check it works:** Force-close and reopen the app — you are still logged in, and no token is readable from the WebView
+Paste the device token once, on a settings screen, and call `tokenStore.set("deviceToken", …)`.
+
+**Check it works:** Force-close and reopen the app — a new SMS still reaches the API without pasting the token again, and the token is in neither `localStorage` nor IndexedDB
 
 ---
 
@@ -146,7 +167,8 @@ export const tokenStore = Capacitor.isNativePlatform()
 **Learn this:** Lock on resume, not only on launch. Someone picking up your unlocked phone will find the app already open — that is the case that matters.
 
 ```bash
-pnpm --filter @ledger/web add @aparajita/capacitor-biometric-auth
+# @aparajita/capacitor-biometric-auth 10 still depends on Capacitor 8; this one supports 9
+pnpm --filter @ledger/web add @capgo/capacitor-native-biometric @capacitor/app
 ```
 
 **File:** `apps/web/src/auth/appLock.ts`
@@ -160,9 +182,11 @@ App.addListener("appStateChange", async ({ isActive }) => {
   // re-lock after 60 seconds away
   if (Date.now() - backgroundedAt > 60_000) {
     setLocked(true);
-    await BiometricAuth.authenticate({
+    // throws if the user cancels or fails: the app stays locked
+    await NativeBiometric.verifyIdentity({
       reason: "Unlock your ledger",
-      allowDeviceCredential: true, // PIN fallback if no fingerprint
+      title: "Money Ledger",
+      useFallback: true, // PIN fallback if no fingerprint
     });
     setLocked(false);
   }
@@ -180,7 +204,7 @@ App.addListener("appStateChange", async ({ isActive }) => {
 **Learn this:** The hardware back button is the one people notice most. If it closes the app instead of going back one screen, the app feels broken immediately.
 
 ```bash
-pnpm --filter @ledger/web add @capacitor/app @capacitor/status-bar @capacitor/haptics @capacitor/splash-screen
+pnpm --filter @ledger/web add @capacitor/status-bar @capacitor/haptics @capacitor/splash-screen   # @capacitor/app came in 19.5
 ```
 
 **File:** `apps/web/src/native/setup.ts`

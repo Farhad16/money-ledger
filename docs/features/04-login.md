@@ -156,7 +156,7 @@ Wireframe    ┌─────────────────────�
              │ Ledger                      Menu ▾ │
              │          you@email.com · বাংলা ·    │  ← Menu open
              │          Log out                   │
-             │ Logged in as you@email.com         │  ← Home, until Feature 02
+             │ Logged in as you@email.com         │  ← one line at the top of Home
              └────────────────────────────────────┘
 
 Fields       none
@@ -177,7 +177,8 @@ Access       The menu is <details>/<summary>: keyboard and screen reader support
 
 ### Copy
 
-Bangla is a first draft; have a native reader check it before Phase 20.
+Bangla is a first draft; have a native reader check it before Feature 12 (the Bangla pass).
+English is the default (FR-10.6).
 
 | Key                            | English                                                          | বাংলা                                                       |
 | ------------------------------ | ---------------------------------------------------------------- | ----------------------------------------------------------- |
@@ -241,11 +242,11 @@ the server runs, so the rules cannot drift apart.
 `{ error: { code, message, details } }` (INTERFACES §2). Screens switch on `code` and
 translate it; they never show the server's `message`.
 
-```bash
-pnpm --filter @ledger/shared add zod   # the same major version as api and web
-```
+Feature 01 already added `zod` to `packages/shared` and created `http.ts` below. Check that
+your file matches (every code, `FieldIssue`, the `retryAfterSeconds` detail) and fix only what
+differs. `auth.ts` is new.
 
-**File:** `packages/shared/src/http.ts` — the envelope, typed once
+**File:** `packages/shared/src/http.ts` — the envelope, typed once (exists since Feature 01)
 
 ```ts
 /** INTERFACES §2: the only error codes the API ever sends. */
@@ -373,7 +374,10 @@ the `refresh_token` table.
 **Think first:** why store a *hash* of each refresh token instead of the token? What could
 someone do with a copy of this table if you stored the tokens?
 
-**File:** `apps/api/migrations/004_auth.ts`
+**File:** `apps/api/migrations/NNN_auth.ts` — `NNN` is the next free number in
+`apps/api/migrations/`. Phase 5 used `001`–`003` and Features 01–03 added theirs after that, so
+`004` is taken. Kysely runs files in name order and refuses a new file that sorts before one
+that already ran.
 
 ```ts
 import { type Kysely, sql } from "kysely";
@@ -430,8 +434,8 @@ fails with `violates check constraint "users_email_lowercase"`.
 
 ## F04.4 Backend
 
-Repository → service → route, then the tests. The first four sub-steps are first-time
-setup that every later feature reuses.
+Repository → service → route, then the tests. F04.4.2–F04.4.4 were built in Feature 01:
+read them as review and change only what each one marks as new for auth.
 
 ### F04.4.1 Install, configure, and keep tokens out of the logs
 
@@ -440,7 +444,7 @@ do? What do you do about it, and what happens to every logged-in user when you d
 
 ```bash
 pnpm --filter @ledger/api add argon2 jose cookie-parser express-rate-limit
-pnpm --filter @ledger/api add -D @types/cookie-parser supertest @types/supertest @testcontainers/postgresql
+pnpm --filter @ledger/api add -D @types/cookie-parser   # supertest and Testcontainers came in Feature 01
 ```
 
 If pnpm warns "Ignored build scripts: argon2", it still loads from prebuilt binaries
@@ -465,11 +469,20 @@ ESM, typed and promise-based; jsonwebtoken (9.0.3) is callback-era CommonJS.
 **Why now, not Phase 13:** pino-http logs *response* headers too. From the first cookie,
 the refresh token would be in your logs. (Checked: the line now reads `"set-cookie":"[Redacted]"`.)
 
+Put a real value in your own `apps/api/.env` too, and in production before you deploy this
+feature, or the deployed API crashes on boot:
+
+```bash
+fly secrets set JWT_SECRET="$(openssl rand -base64 48)"
+```
+
 **Check it works:** remove `JWT_SECRET` from `.env` — the server refuses to start.
 
 ---
 
 ### F04.4.2 One validation middleware
+
+> **Built in Feature 01.** Review only: do not create the file again. Nothing changes for auth.
 
 **Why:** every route validates and fails the same way. After it, services trust their input.
 
@@ -540,6 +553,11 @@ returns 400 `validation_failed`.
 
 ### F04.4.4 Test against a real PostgreSQL
 
+> **Built in Feature 01.** `migrate.ts` (step 4.4), `vitest.config.ts`, `globalSetup.ts` and
+> `setup.ts` already exist: do not replace them. **New for auth:** add the `JWT_SECRET` line
+> to `apps/api/tests/setup.ts` (shown below). Without it `config.ts` refuses to load and every
+> API test fails.
+
 **Why:** mocks agree with broken SQL. Transactions, unique constraints and row locks —
 all used here — exist only in a real database.
 
@@ -577,7 +595,7 @@ export async function migrateToLatest(db: Kysely<any>): Promise<void> {
 }
 ```
 
-**File:** `apps/api/vitest.config.ts` (replaces 5.1's)
+**File:** `apps/api/vitest.config.ts` (from Feature 01)
 
 ```ts
 import { defineConfig } from "vitest/config";
@@ -636,7 +654,7 @@ declare module "vitest" {
 process.env.NODE_ENV = "test";
 process.env.DATABASE_URL = inject("databaseUrl");
 process.env.WEB_ORIGIN = "http://localhost:5173";
-process.env.JWT_SECRET = "test-only-secret-that-is-at-least-32-chars";
+process.env.JWT_SECRET = "test-only-secret-that-is-at-least-32-chars"; // new in Feature 04
 
 afterAll(async () => {
   const { db } = await import("../src/db/index.js");
@@ -742,10 +760,10 @@ maps them to the camelCase `Me` shape:
   },
 ```
 
-**File:** `apps/api/src/repositories/accountRepo.ts` — Feature 02 adds to this file.
-`createMany(userId, accounts, ex = db)` inserts one row per account (`user_id`, `name`,
-`type`, `is_savings: a.isSavings ?? false`) through `ex`. And the method every later
-repository copies:
+**File:** `apps/api/src/repositories/accountRepo.ts` — exists since Feature 01. Add
+`createMany(userId, accounts, ex = db)`: it inserts one row per account (`user_id`, `name`,
+`type`, `is_savings: a.isSavings ?? false`) through `ex`. Feature 01 probably has `byId`
+already; check it has the shape every repository copies:
 
 ```ts
   /** BR-7: another user's id returns undefined, exactly like a missing one. */
@@ -857,6 +875,18 @@ export const hashToken = (token: string) => createHash("sha256").update(token).d
 ---
 
 ### F04.4.8 The auth service
+
+> **First pass.** The code below includes reuse detection, which waits for Feature 13. Until
+> then, replace the whole `if (row.used_at) { … }` block with one line, so a used token is
+> simply refused. Do **not** just delete the block: then `used_at` is never checked and an old
+> cookie works forever.
+>
+> ```ts
+> if (row.used_at) return { kind: "invalid" } as const; // Feature 13: revoke the family instead
+> ```
+>
+> Also delete the `if (outcome.kind === "reused") { logger.warn(…) }` lines after the
+> transaction: with no `"reused"` outcome left, TypeScript rejects that comparison.
 
 **Learn this — rotation and reuse detection.** Each refresh marks the old token *used* and
 issues a new one in the same **family**. A used token never legitimately comes back. If it
@@ -974,7 +1004,8 @@ transaction (inside, it would roll back the revoke).
 **Think first:** the login limit counts by IP. On Fly.io every request reaches Express from
 Fly's proxy. Which IP does the limiter see, and what does that do to your users?
 
-**File:** `apps/api/src/types/express.d.ts`
+**File:** `apps/api/src/types/express.d.ts` — Feature 01 created it so `devUser` could set
+`req.userId`. Add the `rateLimit` line; keep the rest.
 
 ```ts
 // Adds userId to every Express Request. Set only by requireAuth.
@@ -1114,10 +1145,15 @@ export function createApp({ authAttemptsPer15Min = 10 }: AppOptions = {}): Expre
   app.use(cookieParser()); // fills req.cookies
   app.use("/auth", authRoutes({ attemptsPer15Min: authAttemptsPer15Min }));
   app.use("/me", requireAuth, meRoutes);
+  // every router from Features 01–03: `devUser` becomes `requireAuth`, for example
+  app.use("/accounts", requireAuth, accountRoutes);
   // the 404 handler, then errorHandler: unchanged, still last
   return app;
 }
 ```
+
+Then delete `devUser.ts`, and `DEV_USER_ID` from `config.ts` and `.env.example`.
+`grep -rn "devUser\|DEV_USER_ID" apps` must print nothing.
 
 **Check it works:** `curl -i -X POST localhost:4000/auth/register -H 'content-type: application/json' -d '{"email":"me@example.com","password":"correct horse battery staple"}'`
 returns 201 and `Set-Cookie: rt=…; Path=/auth; HttpOnly; SameSite=Lax`.
@@ -1136,7 +1172,9 @@ password", and "another user's row" does not apply: they take no row id.
 **Think first:** which single test fails if the reuse branch throws inside the transaction?
 (Checked: moving the throw inside makes exactly the reuse test fail.)
 
-**File:** `apps/api/tests/helpers.ts` — later features call `registerUser()` twice for Alice and Bob
+**File:** `apps/api/tests/helpers.ts` — add these to the helpers file from Feature 01 (create
+it if Feature 01 kept helpers elsewhere). Every test calls `registerUser()`; BR-7 tests call it
+twice for Alice and Bob
 
 ```ts
 /** A high limit, so tests never trip the rate limiter by accident. */
@@ -1165,11 +1203,13 @@ export async function registerUser(email = newEmail()) {
 ```
 
 **File:** `apps/api/tests/auth.test.ts` — imports `request` from supertest, `db`,
-`accountRepo`, `createApp` and the helpers. The two that matter most:
+`accountRepo`, `createApp` and the helpers. The ones that matter most. The first is
+**Feature 13's**: in this first pass, write it as `it.todo(...)`, because the second refresh
+returns 401 but the newer cookie still works:
 
 ```ts
 describe("FR-7.2 POST /auth/refresh", () => {
-it("reuse detection: an old cookie used twice ends the whole session", async () => {
+it("reuse detection: an old cookie used twice ends the whole session", async () => { // Feature 13
   const { cookie: first } = await registerUser();
   const rotated = await request(app).post("/auth/refresh").set("Cookie", first).expect(200);
   const second = refreshCookie(rotated);
@@ -1205,7 +1245,7 @@ describe("BR-7 one user never touches another's rows", () => {
 });
 ```
 
-The rest follow the same pattern — 16 tests in all. Register: 201 with an `HttpOnly`,
+The rest follow the same pattern — 16 tests in all, 15 running in this first pass. Register: 201 with an `HttpOnly`,
 `Path=/auth`, `SameSite=Lax` cookie; FR-1.1 exactly 15 accounts; 400 naming both fields;
 409 for an existing email in any case. Login: 200 with a cookie (email given padded and
 upper-case); 400 without a password; one identical 401 body for a wrong password and an
@@ -1213,13 +1253,18 @@ unknown email; 429 after two failures on `createApp({ authAttemptsPer15Min: 2 })
 Refresh: 200 with a *different* cookie; 401 with none. Logout: 204, the cookie cleared
 (`rt=`), and the old cookie refused. `/me`: 200 with your email; 401 without a token.
 
-**About the BR-7 test.** No route here takes a row id, so the HTTP form — Bob's token on
-`GET /accounts/:id` for Alice's account returns 404 — first appears in Feature 02. Here it
-is tested where BR-7 lives: the repository returns `undefined` for another user's row,
-exactly as for a missing one.
+**About the BR-7 test.** No auth route takes a row id, so here BR-7 is tested where it
+lives: the repository returns `undefined` for another user's row, exactly as for a missing one.
 
-**Check it works:** `pnpm --filter @ledger/api test` — 16 pass (checked: about 10 s with
-container start, under 2 s against a running database).
+**Update the tests from Features 01–03.** They ran as the dev user and sent no token, so after
+F04.4.9 every one of them gets 401. In each file, call `registerUser()` in `beforeAll` and send
+`Authorization: Bearer <accessToken>` on every request. Then give each route the two tests it
+could not have before: **no token → 401**, and for every route that takes an id, **Bob's token
+on Alice's row → 404** (for example `GET /accounts/:id`).
+
+**Check it works:** `pnpm --filter @ledger/api test` — the 15 auth tests and every Feature
+01–03 test pass (checked for the auth file: about 10 s with container start, under 2 s against a
+running database).
 
 ---
 
@@ -1231,11 +1276,11 @@ container start, under 2 s against a running database).
 Why is that allowed, and what keeps a route from calling them?
 
 ```bash
-grep -rn "selectFrom\|updateTable\|deleteFrom\|insertInto" apps/api/src | grep -v repositories/
+grep -rn "selectFrom\|updateTable\|deleteFrom\|insertInto" apps/api/src | grep -v "repositories/\|src/db/"
 grep -rn "selectFrom\|updateTable\|deleteFrom" apps/api/src/repositories/
 ```
 
-The first prints nothing: SQL lives only in repositories. In the second, every query
+The first prints nothing: SQL lives only in repositories (and in the `src/db/` scripts — seed, migrate, the 4.8 demo — which run outside any request). In the second, every query
 filters on `user_id`, **except** the two lookups that establish who the user is (`byEmail`,
 `findByHash`). Each has a "BR-7 exception" comment, and only `authService` calls them.
 
@@ -1252,15 +1297,20 @@ You know most of this. The new parts are where the token lives and how refresh w
 
 **Why:** seam S6. Adding Bangla after twelve screens means editing twelve screens.
 
+> **Built in Feature 01:** i18next, `en.json`, `bn.json` and `i18n/index.ts` exist. New here:
+> the auth keys, and the toggle if Feature 01 did not add one. Install only what is missing
+> (`pnpm --filter @ledger/web list` shows what is there).
+
 ```bash
 pnpm --filter @ledger/web add i18next react-i18next react-hook-form @hookform/resolvers
 ```
 
-**File:** `apps/web/src/i18n/en.json` and `bn.json` — the Copy table from F04.1 as nested
-JSON (`"auth": { "login": { "title": "Log in" } }`). Both have every key (NFR-9).
+**File:** `apps/web/src/i18n/en.json` and `bn.json` — **add** the Copy table from F04.1 as
+nested JSON (`"auth": { "login": { "title": "Log in" } }`). Keep the keys already there. Both
+files have every key (NFR-9).
 
-**File:** `apps/web/src/i18n/index.ts` — the init code in SEAMS.md S6, with the saved
-language as `lng`, then:
+**File:** `apps/web/src/i18n/index.ts` — Feature 01's file. It should match the init code in
+SEAMS.md S6, with the saved language as `lng` and English when nothing is saved (FR-10.6), then:
 
 ```ts
 document.documentElement.lang = i18n.language;
@@ -1347,6 +1397,14 @@ export async function restoreSession() {
 }
 ```
 
+**First pass:** leave out the Web Lock (Feature 13 adds it). The shared promise alone:
+
+```ts
+refreshing ??= postRefresh().finally(() => {
+  refreshing = null;
+});
+```
+
 **Check it works:** log in, reload. The Network tab shows **one** `POST /auth/refresh`,
 then `GET /me` with an `Authorization` header.
 
@@ -1356,7 +1414,8 @@ then `GET /me` with an `Authorization` header.
 
 ### F04.5.3 The API client
 
-**File:** `apps/web/src/api/client.ts` — `ApiError` copies `status`, `code`, `message` and
+**File:** `apps/web/src/api/client.ts` — Feature 01 built this file. New here: the
+`Authorization` header and the refresh-and-retry in `api()`. Check the rest matches. `ApiError` copies `status`, `code`, `message` and
 `details` from the error body, with two getters: `fieldIssues` (the array, or `[]`) and
 `retryAfterSeconds`. `errorMessage(err, t)` turns any error into a sentence:
 `errors.network` when `fetch` itself threw, `errors.rate_limited` with minutes, else
@@ -1407,8 +1466,8 @@ Two rules:
 
 ### F04.5.4 Hooks, guards and routes
 
-**File:** `apps/web/src/api/keys.ts` — `export const qk = { me: ["me"] as const };`
-Feature 02 adds the rest of INTERFACES §7.
+**File:** `apps/web/src/api/keys.ts` — add `me: ["me"] as const` to the `qk` object from
+Features 01–03 (INTERFACES §7).
 
 **File:** `apps/web/src/auth/useAuth.ts` — `useLogin` and `useRegister` are `useMutation`s
 that POST and call `signIn(accessToken)` on success; `useMe` queries `qk.me`. Logout is
@@ -1459,7 +1518,7 @@ button calling `restoreSession()`.
 the dashboard flashing before the redirect. After login, `GuestOnly` sends you to the page
 `RequireAuth` saved — the screens never navigate themselves.
 
-**File:** `apps/web/src/main.tsx` — `import "./i18n";` first, then:
+**File:** `apps/web/src/main.tsx` — `import "./i18n";` stays first (Feature 01), then:
 
 ```tsx
 // FR-7.2: start the cookie-for-token trade before React renders. Outside any
@@ -1467,8 +1526,9 @@ the dashboard flashing before the redirect. After login, `GuestOnly` sends you t
 void restoreSession();
 ```
 
-Routes: `/login` and `/register` as children of `<GuestOnly />`; everything else as
-children of `<RequireAuth />` → `<Shell />` (a layout route with an `<Outlet />`).
+Routes: `/login` and `/register` as children of `<GuestOnly />`; everything else — every
+screen from Features 01–03 — as children of `<RequireAuth />` → `<Shell />` (a layout route
+with an `<Outlet />`).
 
 **Check it works:** logged out, open `/transactions` → `/login`. Log in → back on
 `/transactions`, with no flash of either page.
@@ -1477,7 +1537,8 @@ children of `<RequireAuth />` → `<Shell />` (a layout route with an `<Outlet /
 
 ### F04.5.5 The Log in and Register screens
 
-**File:** `apps/web/src/ui/Field.tsx` — one component for label, input, hint and error,
+**File:** `apps/web/src/ui/Field.tsx` — if the Feature 01–03 forms already have a field
+component, add the password toggle to it instead. One component for label, input, hint and error,
 wired as F04.1's Access rows say (`aria-describedby` to hint and error, `aria-invalid`).
 For `type="password"` it adds a `type="button"` Show/Hide toggle with
 `aria-label={t("auth.showPassword")}` and `aria-pressed`, switching the input between
@@ -1518,9 +1579,10 @@ The JSX: `<LanguageToggle />`, the title, the expired notice when `expired`, a
   );
 ```
 
-**File:** `apps/web/src/layout/Shell.tsx` and `pages/HomePage.tsx` — the header with the
-`<details>` menu (email from `useMe()`, `<LanguageToggle />`, Log out calling
-`useLogout().mutate()`), and a Home showing `t("home.signedInAs", { email })`.
+**File:** `apps/web/src/layout/Shell.tsx` and the Home page from Features 01–03 — the header
+with the `<details>` menu (email from `useMe()`, `<LanguageToggle />`, Log out calling
+`useLogout().mutate()`); if Phase 2 or Feature 01 already made a layout, add the menu to it.
+**Add** one line `t("home.signedInAs", { email })` at the top of Home; keep what Home already shows.
 
 **Check it works:** walk every state in F04.1, in English and Bangla. For 429, start the
 API with `createApp({ authAttemptsPer15Min: 2 })` and fail three logins. For
@@ -1549,7 +1611,8 @@ silent: no error, the cookie is simply not there.
 4. **`GET /me`** has `Authorization: Bearer …` and no cookie (Path `/auth` keeps it out).
 5. **Console:** `document.cookie` does not contain `rt`. That is HttpOnly working.
 6. **Log out.** 204, and `Set-Cookie: rt=; … Expires=Thu, 01 Jan 1970`. The cookie is gone.
-7. **Two tabs.** Reload both quickly. Both stay logged in.
+7. **Two tabs.** Reload both quickly. First pass: one tab may land on /login — the known
+   limit from the banner. After Feature 13's Web Lock, both stay logged in.
 
 ### When it breaks
 
@@ -1561,7 +1624,7 @@ silent: no error, the cookie is simply not there.
 | `Set-Cookie` with a yellow warning, nothing stored | `SameSite=None` without `Secure`, or `Secure` over plain http | The env switch in `auth.ts`: `Lax`, not `Secure`, in dev |
 | Cookie stored but never sent | Page on `127.0.0.1`, API on `localhost` — different sites | `localhost` in both `.env.local` and `WEB_ORIGIN` |
 | Endless `/auth/refresh` requests | Refreshing after a 401 *from* `/auth/*`, or retrying more than once | The `/auth/` check and the single retry in `api()` |
-| Logged out right after load, or with two tabs open | Two refreshes sent one cookie; the server saw reuse and revoked the family | Shared promise + `navigator.locks`; `restoreSession()` outside React |
+| Logged out right after load, or with two tabs open | Two refreshes sent one cookie; the second was refused (first pass) or the server saw reuse and revoked the family (Feature 13) | Shared promise; `restoreSession()` outside React. Two tabs: `navigator.locks`, in Feature 13 |
 | Login returns 429 while testing | Your own failed attempts | Wait, or restart the API (the count is in memory) |
 | Works in Chrome; Safari or iPhone logs you out on every reload | Production only: `pages.dev` and `fly.dev` are different sites, so `rt` is a **third-party cookie**, which Safari blocks whatever `SameSite` says | Serve both from one domain you own — `app.yourdomain.com` and `api.yourdomain.com` — then `SameSite=Lax` works everywhere (Chrome's current policy: unverified — check current docs) |
 
@@ -1579,10 +1642,10 @@ real app. One real browser catches that whole class of bug.
 
 **Learn this:** end-to-end tests are slow and go stale. Test the one path that matters.
 
-```bash
-pnpm add -Dw @playwright/test
-pnpm exec playwright install chromium
-```
+> **Built in Feature 01:** Playwright is installed and `playwright.config.ts` exists. Skip the
+> install, and check your config matches the one below. **New here:** the specs from Features
+> 01–03 now meet the login page. Give them a shared step that registers a fresh user first
+> (the same four lines as the top of the test below), or they all fail.
 
 **File:** `playwright.config.ts` (repo root) — starts both servers if they are not running
 
@@ -1641,8 +1704,9 @@ test("FR-7.1 FR-7.2 register, stay logged in across a reload, log out", async ({
 
 `{ exact: true }` matters: without it, the "Show password" button matches "Password" too.
 
-**Check it works:** `pnpm exec playwright test` passes (checked: about 4 s with servers
-running). Remove `credentials: "include"` from `postRefresh` — the reload step fails.
+**Check it works:** `pnpm exec playwright test` passes — this spec and every Feature 01–03
+spec (checked for this spec: about 4 s with servers running). Remove `credentials: "include"`
+from `postRefresh` — the reload step fails.
 
 **Read:** https://playwright.dev/docs/test-webserver
 
@@ -1654,8 +1718,9 @@ running). Remove `credentials: "include"` from `postRefresh` — the reload step
       invalid, submitting, 409, 429, 500, offline, success), Log in (the same, plus 401 and
       expired), the frame (checking, unreachable, signed out, logging out)
 - [ ] Tests named after FR-1.1, FR-7.1, FR-7.2, FR-7.3 and BR-7 (`grep -rn "FR-7.2" apps/api/tests`)
-- [ ] Every route has its tests: works · 400 · 401. The BR-7 404 is at repository level
-      here; its HTTP form comes with Feature 02's `GET /accounts/:id`
+- [ ] Every route has its tests: works · 400 · 401. The auth routes test BR-7 at repository
+      level; every Feature 01–03 route with an id now has its HTTP 404 test (F04.4.10)
+- [ ] `devUser` and `DEV_USER_ID` are gone (`grep -rn "devUser\|DEV_USER_ID" apps` is empty)
 - [ ] ~~The reuse-detection test passes~~ — moved to Feature 13
 - [ ] The end-to-end test passes locally and in CI
 - [ ] `pnpm lint && pnpm typecheck && pnpm test` pass

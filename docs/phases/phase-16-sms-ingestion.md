@@ -8,6 +8,9 @@ The original hard problem, attempted only now that everything under it is solid.
 
 **Implements:** FR-8.1 – FR-8.5
 
+> **Built as Feature 10** (`docs/features/README.md`), after Feature 13. This phase is its
+> source material: write `docs/features/10-*.md` from it, then build from that.
+
 **Tools introduced:** idempotency keys, content hashing, versioned regex templates, golden fixtures
 
 ---
@@ -18,7 +21,9 @@ The original hard problem, attempted only now that everything under it is solid.
 
 **Learn this:** This is the most valuable architectural idea in the whole project — keep the raw input, derive everything else, and make the derivation repeatable. Improve a parser and you can re-derive the past.
 
-**File:** `apps/api/migrations/010_raw_message.ts`
+**File:** `apps/api/migrations/NNN_raw_message.ts` — `NNN` is the next free number in the
+folder. Every feature before this one added migrations, and Kysely refuses a file that sorts
+before one that already ran.
 
 ```ts
 await db.schema
@@ -30,12 +35,31 @@ await db.schema
   .addColumn("body", "text", (c) => c.notNull()) // verbatim, never edited
   .addColumn("received_at", "timestamptz", (c) => c.notNull())
   .addColumn("content_hash", "text", (c) => c.notNull())
+  .addColumn("idempotency_key", "text") // FR-8.2: the phone's Idempotency-Key header (16.8)
   .addColumn("status", "text", (c) => c.notNull().defaultTo("pending"))
   .addUniqueConstraint("raw_message_hash_uq", ["user_id", "content_hash"])
+  .addUniqueConstraint("raw_message_idem_uq", ["user_id", "idempotency_key"]) // NULLs never clash
   .execute();
 
 // source: sms | telegram | csv | manual
 // status: pending | parsed | unparsed | ignored
+
+// FR-8.1: device tokens (16.2). Stored hashed, like refresh tokens (F04.3)
+await db.schema
+  .createTable("device_token")
+  .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
+  .addColumn("user_id", "uuid", (c) => c.notNull().references("users.id").onDelete("cascade"))
+  .addColumn("label", "text", (c) => c.notNull())
+  .addColumn("token_hash", "text", (c) => c.notNull().unique())
+  .addColumn("revoked_at", "timestamptz")
+  .addColumn("created_at", "timestamptz", (c) => c.notNull().defaultTo(sql`now()`))
+  .execute();
+
+// FR-8.2: the third defence (16.3, 16.7). Nullable: manual transactions have no message
+await db.schema
+  .alterTable("transaction")
+  .addColumn("source_message_id", "uuid", (c) => c.references("raw_message.id").unique())
+  .execute();
 ```
 
 `parser_template` gets the same `source` column in step 16.4, so a Telegram message is
@@ -57,24 +81,22 @@ parsed by Telegram templates instead of being tried against bKash regexes.
 
 **Learn this:** Store a hash of the token, never the token itself — same reasoning as passwords. Show the real value once, at creation, and never again.
 
-**File:** `apps/api/src/services/deviceService.ts`
+**File:** `apps/api/src/services/deviceService.ts` — the SQL lives in a new
+`repositories/deviceTokenRepo.ts` (`insert`, `revoke(userId, id)`, and `findByHash`, which
+is a "BR-7 exception" like `refreshTokenRepo.findByHash`: the token is how you learn the user)
 
 ```ts
 async function issue(userId: string, label: string) {
   const token = randomBytes(32).toString("base64url");
-
-  await db
-    .insertInto("device_token")
-    .values({
-      user_id: userId,
-      label,
-      token_hash: createHash("sha256").update(token).digest("hex"),
-    })
-    .execute();
-
+  await deviceTokenRepo.insert(userId, { label, tokenHash: hashToken(token) }); // hashToken: F04.4.7
   return token; // shown once, never retrievable again
 }
 ```
+
+**File:** `apps/api/src/middleware/requireDevice.ts` — the twin of `requireAuth` (F04.4.9). It
+reads `Authorization: Device <token>`, hashes it, calls `deviceTokenRepo.findByHash`, and sets
+`req.userId` — or calls `next(new AppError(401, "unauthenticated", …))` when the token is
+missing, unknown or has `revoked_at` set.
 
 **Check it works:** A revoked token gets 401 on the very next ingest attempt
 
@@ -89,32 +111,34 @@ async function issue(userId: string, label: string) {
 **File:** `apps/api/src/http/routes/ingest.ts`
 
 ```ts
-ingestRoutes.post("/", requireDevice, async (req, res) => {
+ingestRoutes.post("/", requireDevice, validate("body", ingestSchema), async (req, res) => {
+  const userId = userIdOf(req); // F04.4.9
+  const idempotencyKey = req.get("Idempotency-Key");
   const results = [];
 
   for (const m of req.body.messages) {
     const hash = sha256(`${m.sender}|${m.body}|${minuteOf(m.receivedAt)}`);
 
-    // store first, parse second: a parser bug must never lose the message
-    const inserted = await db
-      .insertInto("raw_message")
-      .values({
-        user_id: req.userId,
-        sender: m.sender,
-        body: m.body,
-        received_at: m.receivedAt,
-        content_hash: hash,
-      })
-      .onConflict((oc) => oc.columns(["user_id", "content_hash"]).doNothing())
-      .returning("id")
-      .executeTakeFirst();
+    // store first, parse second: a parser bug must never lose the message.
+    // insertIfNew: INSERT … ON CONFLICT DO NOTHING RETURNING id, so a duplicate hash or key returns undefined
+    const inserted = await rawMessageRepo.insertIfNew(userId, {
+      sender: m.sender,
+      body: m.body,
+      receivedAt: m.receivedAt,
+      contentHash: hash,
+      idempotencyKey: req.body.messages.length === 1 ? idempotencyKey : undefined, // one key per message
+    });
 
-    if (inserted) results.push(await parseAndPost(req.userId, inserted.id));
+    if (inserted) results.push(await ingestService.parseAndPost(userId, inserted.id));
   }
 
   res.json({ data: summarise(results) }); // always 200, duplicates are normal
 });
 ```
+
+All SQL stays in `repositories/` (F04.4.11): `rawMessageRepo` is new. `ingestSchema` goes in
+`packages/shared` (INTERFACES §3, `POST /ingest`). Mount it in `app.ts` with
+`app.use("/ingest", ingestRoutes)` — no `requireAuth`: the device token is its login.
 
 **Check it works:** Send the same batch five times — one transaction exists, and the response reports the duplicates as skipped
 
@@ -126,12 +150,13 @@ ingestRoutes.post("/", requireDevice, async (req, res) => {
 
 **Learn this:** Every parse records which template version produced it. When a result looks wrong you can see exactly which rule made it — the difference between a fixable system and a mysterious one.
 
-**File:** `apps/api/migrations/011_parser_template.ts`
+**File:** `apps/api/migrations/NNN_parser_template.ts` (the next free number after 16.1's)
 
 ```ts
 await db.schema
   .createTable("parser_template")
   .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
+  .addColumn("source", "text", (c) => c.notNull().defaultTo("sms")) // seam S3, same as raw_message
   .addColumn("provider", "text", (c) => c.notNull()) // bkash | nagad | dbbl
   .addColumn("version", "integer", (c) => c.notNull())
   .addColumn("sender_pattern", "text", (c) => c.notNull())
@@ -151,6 +176,10 @@ body_regex:
   Fee Tk (?<fee>[\d.]+)\. Balance Tk (?<balance>[\d,]+\.\d{2})\.
   TrxID (?<txnId>\w+)
 ```
+
+`parser_template` has no `user_id`: templates are shared, like a dictionary. Keep the first
+rows in one file, `apps/api/src/sms/templates.ts`, and insert them from the seed script (4.9)
+**and** from the test `globalSetup`, so the fixture tests in 16.5 have templates to run.
 
 **Check it works:** Adding a template row changes parsing behaviour with no code change and no deploy
 
@@ -208,15 +237,16 @@ for (const fixture of loadFixtures()) {
 **File:** `apps/api/src/http/routes/review.ts`
 
 ```ts
+// app.ts: app.use("/review", requireAuth, reviewRoutes)
 reviewRoutes.get("/", async (req, res) => {
-  res.json({ data: await rawMessageRepo.unparsed(req.userId) });
+  res.json({ data: await rawMessageRepo.unparsed(userIdOf(req)) });
 });
 
-reviewRoutes.post("/:id/resolve", async (req, res) => {
+reviewRoutes.post("/:id/resolve", validate("body", resolveReviewSchema), async (req, res) => {
   // the user says what it meant: amount, direction, account, category
   // -> post the transaction, mark the message parsed,
   //    and store a suggested template for you to review
-  res.json({ data: await reviewService.resolve(req.userId, req.params.id, req.body) });
+  res.json({ data: await reviewService.resolve(userIdOf(req), req.params.id, req.body) });
 });
 ```
 
@@ -241,7 +271,10 @@ export async function reprocess(userId: string) {
     const parsed = await parse(msg.sender, msg.body);
     if (!parsed) continue;
 
-    // UNIQUE(source_message_id) makes this idempotent
+    // UNIQUE(source_message_id) makes this idempotent. createFromMessage is new: add it to
+    // Feature 02's transactionService. It builds the legs, sets source_message_id, marks the
+    // message parsed in the same database transaction, and treats
+    // a unique violation on it as "already posted", not as an error
     await transactionService.createFromMessage(userId, msg.id, parsed);
     reparsed++;
   }

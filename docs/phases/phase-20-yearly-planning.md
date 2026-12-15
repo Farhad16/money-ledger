@@ -6,7 +6,19 @@ The phase that answers the fourth question: will I have enough for Eid, Qurbani 
 
 **Done when:** A ৳50,000 bonus is split across two pots in one transaction, the plan screen says how short each pot will be by its due month, rent shows as due and posts once when confirmed twice, and the whole app reads correctly in Bangla.
 
-**Implements:** FR-4.7, FR-4.8, FR-5.5 – FR-5.7, FR-10.1 – FR-10.5, FR-11.1 – FR-11.7, FR-12.1 – FR-12.4, NFR-9
+**Implements:** FR-4.7, FR-4.8, FR-10.2 – FR-10.5, FR-11.1 – FR-11.7, FR-12.1 – FR-12.3, FR-14.5, NFR-9
+
+> **Built as Feature 12** (`docs/features/README.md`), after Feature 11. This phase is its
+> source material: write `docs/features/12-*.md` from it, then build from that.
+>
+> **What earlier features already did.** Sub-categories (FR-5.5) came in Feature 05. Monthly
+> and yearly budgets and carry-forward (FR-5.3, 5.6, 5.7) are now the **monthly plan** of
+> Feature 06 (FR-13): a budget is an allocation line of kind *spend*, it carries forward every
+> month, and it can go below zero (FR-13.8, 13.9). Saving the language to the profile
+> (FR-10.1) came in Feature 09. Months are **calendar months** (FR-4.4). Where this phase
+> touches the same thing, FR-13 wins. This phase keeps its own scope: pots, the yearly plan,
+> schedules and the Bangla pass. FR-12.4 needs recurring detection (17.5), which now comes
+> after this phase, so it moves there.
 
 **Tools introduced:** self-referencing foreign keys, row triggers, `unnest … with ordinality`, jsonb merge, natural idempotency keys, @fontsource
 
@@ -14,11 +26,13 @@ The phase that answers the fourth question: will I have enough for Eid, Qurbani 
 
 ## 20.1 Add the planning columns and tables
 
-**Why:** Pots, yearly budgets, plan items and schedules all need somewhere to live. One migration adds them all.
+**Why:** Pots, the year start, plan items, goals and schedules all need somewhere to live. One migration adds them all.
 
 **Learn this:** `account.parent_id` points at another row in the **same table** — a self-referencing foreign key. That is all a pot is: an account whose parent is another account. Every new column is nullable or has a default, so the old app version keeps working during a deploy (step 12.6). `plan_item` and `schedule` hold targets and templates; neither has a money balance (D6).
 
-**File:** `apps/api/migrations/013_planning.ts`
+**File:** `apps/api/migrations/NNN_planning.ts` — `NNN` is the next free number in the folder.
+Every feature before this one added migrations, and Kysely refuses a file that sorts before one
+that already ran.
 
 ```ts
 import { Kysely, sql } from "kysely";
@@ -63,15 +77,19 @@ export async function up(db: Kysely<any>) {
 The rest of the same file, written the same way:
 
 ```
-budget        + period text default 'month', CHECK in ('month', 'year')        FR-5.6
-              + carry_forward boolean default false
-              CHECK (not carry_forward or period = 'month')                    FR-5.7
-category      + parent_id uuid -> category(id)                                 FR-5.5
-                (raw sql "add column if not exists": Feature 05 may have added it)
-savings_goal  + months_of_spending int CHECK 1-24; target_minor now nullable    FR-11.6
+savings_goal  (id, user_id, name, account_id -> account(id) nullable,          FR-11.6
+               plan_line_id -> Feature 06's line table, nullable: the fund line
+               (FR-13.12) that holds the money, when it is not in a pot,
+               target_minor bigint nullable, target_date date nullable,
+               months_of_spending int CHECK 1-24 nullable,
+               CHECK exactly one of target_minor, months_of_spending is set)
+               Created here, not altered: Phase 17.4 now comes after this phase
 schedule      (id, user_id, name, frequency CHECK weekly|monthly|yearly,       FR-12.1
                next_due_on date, template jsonb, is_paused boolean default false)
 ```
+
+No `budget` or `category` changes: Feature 06 replaced budgets with allocation lines (FR-13),
+and Feature 05 added `category.parent_id` (FR-5.5).
 
 `next_due_on` is a `date`: a local day with no time and no zone. `template` is a `CreateTransaction` body. Create `schedule` before the `transaction` columns that point at it, and write `down()` in reverse order.
 
@@ -85,7 +103,7 @@ schedule      (id, user_id, name, frequency CHECK weekly|monthly|yearly,       F
 
 **Learn this:** A **row trigger** is a small function PostgreSQL runs before each insert or update. It can read other rows and refuse the write by raising an error. Same pattern as step 5.8: the service checks first so the user gets a friendly 400; the trigger is the backstop for bugs and hand-written SQL.
 
-**File:** `apps/api/migrations/014_planning_triggers.ts` (run with `` sql`…`.execute(db) ``)
+**File:** `apps/api/migrations/NNN_planning_triggers.ts` (the next number after 20.1's; run with `` sql`…`.execute(db) ``)
 
 ```sql
 CREATE FUNCTION check_pot() RETURNS trigger AS $$
@@ -110,7 +128,7 @@ CREATE TRIGGER account_pot_rule
   FOR EACH ROW EXECUTE FUNCTION check_pot();
 ```
 
-Write `check_category_depth()` the same way for `category` (no type check), raising `'FR-5.5: …'`.
+If Feature 05 did not already add one, write `check_category_depth()` the same way for `category` (no type check), raising `'FR-5.5: …'`.
 
 **Check it works:** In psql, each of these fails: a pot of a pot, a pot under another user's bank, a pot under an expense account, an account that is its own parent, changing a bank with pots to `liability`, and a sub-sub-category
 
@@ -160,20 +178,20 @@ export function nextDueOn(current: string, frequency: Frequency): string {
 }
 ```
 
-Each of the 12 months then becomes a UTC `Range` through `budgetMonth` from step 5.6, so the year uses the same cycle start day as the monthly report (BR-8).
+Each of the 12 months then becomes a UTC `Range`: the **calendar** month in the user's timezone (FR-4.4) — `budgetMonth(<any date in that month>, timeZone)` from step 5.6 — so each month here matches the monthly report exactly (BR-8).
 
 **Check it works:** Tests pass for: July start gives `2026-07 … 2027-06`; January start gives one calendar year; `planYearOf("2026-06", 7)` is 2025; `nextDueOn("2026-12-28", "weekly")` is `2027-01-04`; `nextDueOn("2026-12-05", "monthly")` is `2027-01-05`
 
 ---
 
-## 20.4 Write the money helpers: Bangla input, carry-forward, forecast, emergency fund
+## 20.4 Write the money helpers: Bangla input, forecast, emergency fund
 
-**Why:** Four small calculations the whole phase depends on. Pure functions in `packages/shared`, so the browser runs them offline too (Phase 18), and coverage stays at 100%.
+**Why:** Three small calculations the whole phase depends on. Pure functions in `packages/shared`, so the browser runs them offline too (Phase 18), and coverage stays at 100%.
 
 **Learn this:**
 
 - **Bangla digits (FR-10.3).** ০–৯ are just different characters for 0–9. Swap them, then parse the whole and fractional parts as **integers**. `parseFloat("0.1") * 100` is a float bug waiting to happen (BR-2); `"0" * 100 + "10"` is not.
-- **Carry-forward (FR-5.7) is computed, not stored.** A stored "carried ৳500" goes stale the moment you backdate a March expense. Recomputed from March's entries, it cannot (D2). The chain restarts at the start of each plan year, so it never reaches back forever.
+- **Carry-forward is not here.** Feature 06 computes it for every allocation line (FR-13.8), and an overspend carries as a minus (FR-13.9). Do not add a second version.
 - **Forecast (FR-11.5)** is balance plus the recent monthly saving rate times the months left. Simple on purpose — it is a nudge, not a promise.
 
 **File:** `packages/shared/src/domain/amount.ts`
@@ -193,16 +211,9 @@ export function parseAmount(input: string): number | null {
 }
 ```
 
-**File:** `packages/shared/src/domain/plan.ts`
+**File:** `packages/shared/src/domain/yearlyPlan.ts` — not `plan.ts`: that name belongs to Feature 06's monthly plan
 
 ```ts
-/** FR-5.7: only unspent money carries. Overspending resets the carry to 0, it does not go negative. */
-export function availableThisMonth(budgetMinor: number, spentInEarlierMonths: number[]): number {
-  let carried = 0;
-  for (const spent of spentInEarlierMonths) carried = Math.max(0, budgetMinor + carried - spent);
-  return budgetMinor + carried;
-}
-
 /** monthsBetween("2027-01", "2027-06") -> 5 */
 export function monthsBetween(from: string, to: string): number {
   const [[fy, fm], [ty, tm]] = [from, to].map((s) => s.split("-").map(Number));
@@ -225,13 +236,17 @@ export function emergencyFundTarget(monthlySpendingMinor: number[], months = 6):
 }
 ```
 
-**Check it works:** `parseAmount("৫০০")` is `50000`; `"12.345"`, `"-5"` and `""` return `null`. A ৳5,000 budget with ৳4,500 spent in March gives ৳5,500 for April. Qurbani: ৳12,000 in the pot in January, saving ৳4,000 a month, ৳40,000 due June → `shortfallMinor` is `800000` (৳8,000)
+Export each new domain file (`amount.ts`, `schedule.ts`, `yearlyPlan.ts`) from `packages/shared/src/index.ts`, as in step 5.1.
+
+**Check it works:** `parseAmount("৫০০")` is `50000`; `"12.345"`, `"-5"` and `""` return `null`. Qurbani: ৳12,000 in the pot in January, saving ৳4,000 a month, ৳40,000 due June → `shortfallMinor` is `800000` (৳8,000)
 
 ---
 
 ## 20.5 Roll children into their parent's total
 
 **Why:** FR-11.1 and FR-5.5. "Bank ৳80,000, ৳60,000 free" and "Food = Groceries + Eating out" are both the same idea: a parent's total includes its children.
+
+**Feature 07 already rolls sub-categories into their parent** (FR-5.5 says "in every report"). If its report query does, skip `spendByParentCategory` below and keep only the pot part. The query stays here as the pattern.
 
 **Learn this:** `coalesce(parent_id, id)` means "my parent if I have one, otherwise me". Group by that and every child lands in its parent's bucket, while the parent's own entries stay in it too. BR-5 still applies: spending is filtered on `a.type = 'expense'`, and BR-7's `userId` filter comes first.
 
@@ -312,7 +327,7 @@ export async function totalsByRange(userId: string, ranges: Range[]) {
 }
 ```
 
-`reportService.yearly(userId, planYear)` builds the 12 ranges, turns rows into `months[]` (flip the income sign as in Feature 07, `savedMinor = income − expense`), and adds `plan` (20.8) and `yearlyBudgets` (period `'year'`, spent over the whole plan year). Income history (FR-4.7) runs the same query filtered to one income account, one range per month. Monthly budgets with `carryForward` now report `availableThisMonth(...)` as their `budgetMinor`, fed by this query for the earlier months of the plan year.
+`reportService.yearly(userId, planYear)` builds the 12 ranges, turns rows into `months[]` (flip the income sign as in Feature 07, `savedMinor = income − expense`), and adds `plan` (20.8). Leave out `yearlyBudgets`: yearly budgets are now allocation lines of the monthly plan (FR-13), so drop the field from `YearlyReport` in `INTERFACES.md`. Income history (FR-4.7) runs the same query filtered to one income account, one range per month.
 
 **Check it works:** `GET /reports/yearly?planYear=2026` with a July start returns 12 months from `2026-07` to `2027-06`, and the sum of the 12 `savedMinor` values equals income minus expense over the whole year (FR-4.8)
 
@@ -323,6 +338,15 @@ export async function totalsByRange(userId: string, ranges: Range[]) {
 **Why:** FR-11.3, FR-11.5, FR-11.6. The plan is a list of targets. Everything interesting about it — spent, pot balance, shortfall — is derived when you read it.
 
 **Learn this:** `GET /plan` returns `PlanItemStatus`, not stored numbers. The service reads the items, then asks the ledger for spent and pot balances, then calls the pure functions from 20.4. The repository only stores what the user typed. Check that `categoryId` and `potAccountId` belong to the user before saving — a foreign key proves the row exists, not that it is **yours** (BR-7, 404).
+
+**Name clash with Feature 06.** The monthly plan (FR-13) is also "the plan". If Feature 06
+already uses `/plan`, `qk.plan` or `routes/plan.ts`, name this one `/yearly-plan`,
+`qk.yearlyPlan` and `routes/yearlyPlan.ts`, and change `INTERFACES.md` to match.
+
+**Fund lines and pots.** A Qurbani **fund** line in the monthly plan (FR-13.2) and a Qurbani
+**pot** save for the same thing. Do not ask for both. A plan item can be paid from a pot, as
+below. If it has no pot, show the matching fund line's available (FR-13.8) as "saved so far",
+and use that line's monthly allocation as `monthlyRateMinor`.
 
 **File:** `packages/shared/src/schemas.ts`
 
@@ -342,7 +366,7 @@ export const createPlanItemSchema = z.object({
 
 **File:** `apps/api/src/http/routes/plan.ts` — same three-line handlers as Feature 01: `GET /`, `POST /items`, `PATCH /items/:id`, `DELETE /items/:id` (204). The pot's `monthlyRateMinor` is its net inflow over the last three complete months, divided by 3. Keep one pot per plan item: two items sharing a pot would each look funded by the same money.
 
-FR-11.6: `POST /goals` accepts `monthsOfSpending` instead of `targetMinor`. On read, the target is `emergencyFundTarget(lastSixCompleteMonths, months)`, so it moves when your spending moves.
+FR-11.6: build `GET /goals` and `POST /goals` here (INTERFACES §3); Phase 17.4 comes later and only adds the on-track numbers. `POST /goals` accepts `targetMinor` **or** `monthsOfSpending`. On read, a `monthsOfSpending` goal's target is `emergencyFundTarget(lastSixCompleteMonths, months)`, so it moves when your spending moves. Its progress is the pot's balance (`account_id`), or the fund line's available (`plan_line_id`, FR-13.8).
 
 **Check it works:** A Qurbani item of ৳40,000 due `2027-06` with a pot shows `spentMinor: 0`, the pot balance, and `shortfallMinor: 800000` with the numbers from 20.4
 
@@ -380,26 +404,27 @@ async confirm(userId: string, id: string, input: { dueOn: string; amountMinor?: 
 
 `withAmount` (in `domain/schedule.ts`) changes the amount only on a two-leg template: `+amount` on the positive leg, `−amount` on the negative one. A template with more legs returns 400 if an amount is sent. **Skip** calls `setNextDue` without posting. `GET /schedules/due` returns every unpaused schedule whose `nextDueOn` is on or before today **in the user's timezone** (BR-8). The create schema reuses `createTransactionSchema` for `template` and refines `nextDueOn` to day 1–28 when monthly.
 
-**FR-12.4:** add `scheduleFromSeries(series, latestTransaction)` to `domain/schedule.ts`. It copies the latest transaction's legs as the template, maps a 6–8 day gap to `weekly` and 28–32 to `monthly`, and uses `nextExpectedAt` from step 17.5. The "Make it a schedule" button posts the result to `POST /schedules` — no new endpoint.
+**FR-12.4 — build it in step 17.5, not now:** recurring detection (17.5) comes after this phase. There, add `scheduleFromSeries(series, latestTransaction)` to `domain/schedule.ts`. It copies the latest transaction's legs as the template, maps a 6–8 day gap to `weekly` and 28–32 to `monthly`, and uses `nextExpectedAt` from 17.5. The "Make it a schedule" button posts the result to `POST /schedules` — no new endpoint.
+
+**FR-14.5:** Feature 07b built loans before schedules existed. Now that they do, recording a loan with an EMI amount and due day also creates its schedule (template: the loan payment legs from FR-14.3). Confirming it is the same `confirm` as above.
 
 **Check it works:** Confirm January rent twice — one transaction, the same id both times, `nextDueOn` moved to February once. Before confirming, the ledger has no rent entry at all (FR-12.2)
 
 ---
 
-## 20.10 Save language and year start to the profile
+## 20.10 Save the year start to the profile
 
-**Why:** FR-10.1 and FR-11.7. Feature 01 kept the language in `localStorage`, so a second phone opened in English. The profile is the one place every device reads.
+**Why:** FR-11.7. Feature 09 already saves the language to the profile (FR-10.1) through `PATCH /me`. The year start goes through the same route.
 
-**Learn this:** S5's rule decides where each value goes. `locale` only changes what you **see**, so it goes in `settings jsonb`. `yearStartMonth` changes how money is **grouped**, so it is a real column with a `CHECK`. PostgreSQL's `||` merges two jsonb objects, so saving `locale` keeps every other setting.
+**Learn this:** S5's rule decides where each value goes. `locale` only changes what you **see**, so it goes in `settings jsonb`. `yearStartMonth` changes how money is **grouped**, so it is a real column with a `CHECK`. PostgreSQL's `||` merges two jsonb objects, so saving `locale` keeps every other setting. `budgetCycleStartDay` stays out of the patch: months are calendar months (FR-4.4).
 
-**File:** `packages/shared/src/schemas.ts`
+**File:** `packages/shared/src/auth.ts` — next to `meSchema` and `userSettingsSchema` (F04.2). If Feature 09 already wrote `patchMeSchema`, add only the `yearStartMonth` line
 
 ```ts
 /** FR-10.1, FR-11.7. .strict(): email and password are not changed here. */
 export const patchMeSchema = z
   .object({
     timezone: z.string().min(1).optional(),
-    budgetCycleStartDay: z.int().min(1).max(31).optional(),
     yearStartMonth: z.int().min(1).max(12).optional(),
     settings: userSettingsSchema.optional(), // the Zod twin of UserSettings (S5)
   })
@@ -409,9 +434,9 @@ export const patchMeSchema = z
 .set({ settings: sql`settings || ${JSON.stringify(patch.settings ?? {})}::jsonb` })
 ```
 
-On the web, after `GET /me` succeeds, call `i18n.changeLanguage(me.settings.locale ?? "en")`. The EN | বাং toggle now calls the `patchMe` mutation, then invalidates `me`, `report` and `plan`.
+Add `yearStartMonth` to `Me` and to `userRepo.me` (F04.4.6). The year-start setting calls the `patchMe` mutation, then invalidates `me`, `report` and the yearly plan's key.
 
-**Check it works:** Switch to Bangla on your laptop, log in on your phone — it opens in Bangla. `PATCH /me {"yearStartMonth": 13}` returns 400
+**Check it works:** Change the year start to July: the yearly report and plan move to July–June. `PATCH /me {"yearStartMonth": 13}` returns 400
 
 ---
 
@@ -456,7 +481,7 @@ if (oneSideOnly.length) {
 }
 ```
 
-Add `- run: node apps/web/scripts/check-i18n.mjs` to the lint job in `.github/workflows/ci.yml`. Then fill `bn.json` screen by screen. Wire every amount input through `parseAmount` (20.4).
+Add `- run: node apps/web/scripts/check-i18n.mjs` to the `check` job in `.github/workflows/ci.yml` (step 1.12) — skip if Feature 01 already added this check. Then fill `bn.json` screen by screen. Wire every amount input through `parseAmount` (20.4).
 
 **Check it works:** Delete one key from `bn.json` — CI goes red naming it. Typing `৫০০` in quick-add saves `50000` poisha. Switch to Bangla and read every screen: no English word except your own account names
 
@@ -468,14 +493,14 @@ Add `- run: node apps/web/scripts/check-i18n.mjs` to the lint job in `.github/wo
 
 **Why:** The numbers exist; now they need to be one glance away.
 
-**Learn this:** Use the fixed query keys from `INTERFACES.md` §7 — `qk.plan(planYear)`, `qk.schedules`, `qk.schedulesDue` — and invalidate exactly what its table lists. Confirming a schedule moves money, so it invalidates balances, reports and the plan, just like creating a transaction.
+**Learn this:** Use the fixed query keys from `INTERFACES.md` §7 — `qk.plan(planYear)` (or `qk.yearlyPlan`, see 20.8), `qk.schedules`, `qk.schedulesDue` — and invalidate exactly what its table lists. Confirming a schedule moves money, so it invalidates balances, reports and the plan, just like creating a transaction.
 
-- **Plan screen** (`/plan`): one row per item — name, due month, planned, spent, remaining. A pot line under it: "Qurbani: ৳8,000 short by June at this rate" in warning colour, or "On track". A year switcher. Yearly budgets below.
-- **Due card on Home:** one line per due schedule with the amount and two buttons, Confirm and Skip. Confirm opens the amount pre-filled and editable (FR-12.3). Hidden when nothing is due.
+- **Yearly plan screen** (`/plan`, or `/yearly-plan` if Feature 06 took `/plan`): one row per item — name, due month, planned, spent, remaining. A pot line under it: "Qurbani: ৳8,000 short by June at this rate" in warning colour, or "On track". A year switcher.
+- **Due card on the dashboard** (Feature 07's first screen): one line per due schedule with the amount and two buttons, Confirm and Skip. Confirm opens the amount pre-filled and editable (FR-12.3). Hidden when nothing is due.
 - **Accounts:** pots indented under their parent. The parent shows `totalMinor` large and "৳60,000 free" small (FR-11.1). A "Fill pot" action opens the transfer form with both accounts chosen.
 - **Emergency fund** on the dashboard: progress bar toward the N-month target (FR-11.6).
 
-**Check it works:** Confirm rent from the Home card — the card disappears, the Bank balance drops, and no page refresh was needed
+**Check it works:** Confirm rent from the dashboard card — the card disappears, the Bank balance drops, and no page refresh was needed
 
 ---
 
@@ -514,7 +539,7 @@ Also cover: FR-12.2 (a due schedule writes nothing until confirmed), FR-11.4 (th
 
 ## Milestone — plan one real year
 
-Do not start Phase 21 yet.
+Do not start Phase 17 yet.
 
 Set your year start, then enter the real big costs for the next twelve months: both Eids, Qurbani, school fees, insurance, the trip home. Create a pot for each and put this month's money in. Turn rent, salary and DPS into schedules.
 

@@ -41,7 +41,9 @@ volumes:
 ```
 
 ```bash
-docker compose up -d
+# --wait: return only once the healthcheck passes. Without it, psql runs while
+# PostgreSQL is still starting and fails with "No such file or directory".
+docker compose up -d --wait
 docker compose exec db psql -U ledger -d ledger -c "select version();"
 ```
 
@@ -76,7 +78,18 @@ export const pool = new Pool({
 });
 ```
 
-**Check it works:** A temporary route running `select 1` returns a result
+**Check it works:** add this temporary route to `createApp()` in `apps/api/src/app.ts`, above
+the 404 handler, with `import { pool } from "./db/pool.js";` at the top:
+
+```ts
+app.get("/db-check", async (_req, res) => {
+  const { rows } = await pool.query("select 1 as ok");
+  res.json(rows);
+});
+```
+
+With `pnpm --filter @ledger/api dev` running, `curl localhost:4000/db-check` returns
+`[{"ok":1}]`. Then delete the route and the import.
 
 **Read:** https://node-postgres.com/features/pooling
 
@@ -104,7 +117,35 @@ export const db = new Kysely<DB>({
 });
 ```
 
-**Check it works:** `db.selectFrom(...)` autocompletes table names once types exist in step 4.4
+`DB` describes your tables to TypeScript. You write it by hand: one interface per table,
+one property per column. `Generated<…>` marks a column the database fills in itself (a
+default), so inserts may leave it out. It describes the `users` table that step 4.4 creates.
+
+**File:** `apps/api/src/db/types.ts`
+
+```ts
+import type { ColumnType, Generated } from "kysely";
+
+/** Read as a Date, written as a Date or an ISO string. */
+type Timestamp = ColumnType<Date, Date | string, Date | string>;
+
+export interface UsersTable {
+  id: Generated<string>;
+  email: string;
+  password_hash: string;
+  timezone: Generated<string>;
+  budget_cycle_start_day: Generated<number>;
+  reporting_currency: Generated<string>;
+  settings: Generated<Record<string, unknown>>;
+  created_at: Generated<Timestamp>;
+}
+
+export interface DB {
+  users: UsersTable;
+}
+```
+
+**Check it works:** `pnpm --filter @ledger/api typecheck` passes, and `db.selectFrom("` autocompletes `users`
 
 **Read:** https://kysely.dev/docs/getting-started
 
@@ -121,7 +162,8 @@ export const db = new Kysely<DB>({
 ```ts
 import { Kysely, sql } from "kysely";
 
-export async function up(db: Kysely<any>) {
+// Kysely<unknown>, not Kysely<any>: lint forbids `any`, and a migration needs no table types
+export async function up(db: Kysely<unknown>) {
   await db.schema
     .createTable("users")
     .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
@@ -135,7 +177,7 @@ export async function up(db: Kysely<any>) {
     .execute();
 }
 
-export async function down(db: Kysely<any>) {
+export async function down(db: Kysely<unknown>) {
   await db.schema.dropTable("users").execute();
 }
 ```
@@ -148,11 +190,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Kysely } from "kysely";
 import { FileMigrationProvider, Migrator } from "kysely/migration"; // moved here in Kysely 0.29
+import type { DB } from "./types.js";
 
 const migrationFolder = fileURLToPath(new URL("../../migrations", import.meta.url));
 
 /** Takes a db instead of reading config, so the tests in Feature 01 can reuse it. */
-export async function migrateToLatest(db: Kysely<any>): Promise<void> {
+export async function migrateToLatest(db: Kysely<DB>): Promise<void> {
   const migrator = new Migrator({
     db,
     provider: new FileMigrationProvider({ fs, path, migrationFolder }),
@@ -224,10 +267,10 @@ drop table demo;
 
 **Learn this:** Store whole numbers of the smallest unit. 250.75 taka becomes `25075` poisha in a `BIGINT`. Convert to a display string only at the very edge of the system.
 
-**File:** `docs/adr/001-money-representation.md`
+**File:** `docs/adr/0005-money-representation.md` (the next free number in `docs/adr/`)
 
 ```markdown
-# ADR 001: money is stored as BIGINT minor units
+# ADR 0005: money is stored as BIGINT minor units
 
 ## Decision
 
@@ -300,6 +343,10 @@ await db.transaction().execute(async (trx) => {
 });
 ```
 
+```bash
+pnpm --filter @ledger/api exec tsx src/db/txDemo.ts   # prints "Error: boom"
+```
+
 **Check it works:** After the error, `select count(*) from users` is unchanged. Remove this file afterwards
 
 **Read:** https://www.postgresql.org/docs/current/tutorial-transactions.html
@@ -310,21 +357,45 @@ await db.transaction().execute(async (trx) => {
 
 **Why:** One command gives you a test user with real-looking accounts, so you are never staring at an empty screen.
 
+**Learn this:** Today the seed creates only the dev user — the `account` table does not
+exist yet. Step 5.7 creates it and adds the default chart of accounts to this same file.
+Copy the printed id: Features 01–03 use it as `DEV_USER_ID`.
+
+**File:** `apps/api/src/db/seed.ts`
+
+```ts
+import { db } from "./index.js";
+
+const DEV_EMAIL = "dev@ledger.local";
+
+// "on conflict do nothing": running the seed twice leaves one user, not two
+await db
+  .insertInto("users")
+  .values({ email: DEV_EMAIL, password_hash: "not-a-real-hash" }) // Feature 04 adds real passwords
+  .onConflict((oc) => oc.column("email").doNothing())
+  .execute();
+
+const user = await db
+  .selectFrom("users")
+  .select("id")
+  .where("email", "=", DEV_EMAIL)
+  .executeTakeFirstOrThrow();
+
+console.log(`dev user id: ${user.id}`);
+await db.destroy();
+```
+
+**File:** `apps/api/package.json` — add to `scripts`
+
+```json
+"seed": "tsx src/db/seed.ts"
+```
+
 ```bash
 pnpm --filter @ledger/api seed
 ```
 
-**File:** `apps/api/src/db/seed.ts`
-
-```
-creates: one user, and their starting chart of accounts
-assets:      Cash in pocket, bKash, Bank
-liabilities: Credit card
-income:      Salary, Gift
-expenses:    Food, Transport, Medical, Shopping, Bills, Unaccounted
-```
-
-**Check it works:** Running seed twice does not create duplicates (use `on conflict do nothing`)
+**Check it works:** Running seed twice prints the same id, and `select count(*) from users` is 1
 
 ---
 

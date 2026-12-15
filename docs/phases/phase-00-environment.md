@@ -160,6 +160,14 @@ Personal double-entry money tracker.
 | Docker | 27.x    |
 ```
 
+Put the versions your machine printed into the table, then:
+
+```bash
+git add README.md
+git commit -m "docs: record toolchain versions"
+git push
+```
+
 **Check it works:** `git log` shows your first commit and `git push` succeeds
 
 **Read:** https://www.conventionalcommits.org/
@@ -182,6 +190,12 @@ Personal double-entry money tracker.
 - Built:
 - Why it works:
 - Surprised me:
+```
+
+```bash
+git add docs/LEARNING-LOG.md
+git commit -m "docs: start the learning log"
+git push
 ```
 
 **Check it works:** The file is committed with your Phase 0 entry filled in

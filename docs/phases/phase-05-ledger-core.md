@@ -20,14 +20,31 @@ can't be imported by the web app. Putting it here from day one means it never mo
 The rule that makes this work: nothing in `domain/` may import Express, Kysely, or any
 Node API.
 
+Coverage is measured by a separate package, `@vitest/coverage-v8`. The threshold below is
+only checked when you run with `--coverage`.
+
 ```bash
-pnpm --filter @ledger/shared add -D vitest
+pnpm --filter @ledger/shared add -D vitest @vitest/coverage-v8
 ```
 
 **File:** `packages/shared/package.json` — add to `scripts`
 
 ```json
 "test": "vitest run"
+```
+
+The api already has a `"test": "vitest run"` script from step 3.1, but no Vitest and no
+tests until Feature 01. `pnpm test` runs every package's `test` script, so without this it
+fails with `vitest: command not found`:
+
+```bash
+pnpm --filter @ledger/api add -D vitest
+```
+
+**File:** `apps/api/package.json` — change the `test` script (`--passWithNoTests`: having no tests yet counts as a pass)
+
+```json
+"test": "vitest run --passWithNoTests"
 ```
 
 **File:** `packages/shared/vitest.config.ts`
@@ -62,7 +79,11 @@ Add each line when its file exists, or typecheck fails.
       - run: pnpm test
 ```
 
-**Check it works:** `pnpm --filter @ledger/shared test` runs and reports zero tests
+**Check it works:**
+
+- `pnpm --filter @ledger/shared test` runs and stops with `No test files found` — correct,
+  5.2 writes the first one. Push the CI change after 5.2, or CI goes red
+- `pnpm --filter @ledger/api test` prints `No test files found, exiting with code 0`
 
 **Read:** https://vitest.dev/guide/
 
@@ -119,6 +140,10 @@ describe("money", () => {
   it("rejects a non-integer minor amount", () => {
     expect(() => negate({ minor: 1.5, currency: "BDT" })).toThrow();
   });
+
+  it("refuses to add nothing", () => {
+    expect(() => add()).toThrow(/at least one/);
+  });
 });
 ```
 
@@ -172,7 +197,17 @@ export const format = (m: Money, locale = "en-BD"): string =>
   }).format(toMajor(m));
 ```
 
-**Check it works:** All money tests pass, including the mixed-currency one. Coverage on `money.ts` is 100%
+**File:** `packages/shared/src/index.ts` — add the first export line from 5.1
+
+```ts
+export * from "./domain/money.js";
+```
+
+```bash
+pnpm --filter @ledger/shared test --coverage
+```
+
+**Check it works:** All money tests pass, including the mixed-currency one. The coverage summary shows 100% (Vitest lists only files that are _not_ fully covered)
 
 ---
 
@@ -206,8 +241,34 @@ export const DEFAULT_ACCOUNTS: { name: string; type: AccountType; isSavings?: bo
 ];
 ```
 
-**Check it works:** The seed script from step 4.9 now uses this list:
-`import { DEFAULT_ACCOUNTS } from "@ledger/shared"`
+**File:** `packages/shared/src/domain/accounts.test.ts`
+
+```ts
+import { describe, it, expect } from "vitest";
+import { DEFAULT_ACCOUNTS } from "./accounts.js";
+
+describe("FR-1.1", () => {
+  it("a new user gets 15 accounts", () => {
+    expect(DEFAULT_ACCOUNTS).toHaveLength(15);
+  });
+
+  it("FR-1.5: no two default accounts share a name", () => {
+    const names = new Set(DEFAULT_ACCOUNTS.map((a) => a.name));
+    expect(names.size).toBe(DEFAULT_ACCOUNTS.length);
+  });
+});
+```
+
+**File:** `packages/shared/src/index.ts` — delete the `AccountType` line from step 1.6 if it
+is there (it lives in `accounts.ts` now, and one type must have one home), then add:
+
+```ts
+export * from "./domain/accounts.js";
+```
+
+**Check it works:** `pnpm --filter @ledger/shared test --coverage` still shows 100%, and
+`import { DEFAULT_ACCOUNTS } from "@ledger/shared"` resolves inside `apps/api`. The seed
+starts using this list in step 5.7, once the `account` table exists
 
 ---
 
@@ -358,36 +419,189 @@ export const earnedIn = (entries: Entry[], currency: Currency): Money =>
   );
 ```
 
-**Check it works:** A test where you withdraw cash proves net worth did **not** change and `spentIn` is zero
+**File:** `packages/shared/src/domain/balance.test.ts`
+
+```ts
+import { describe, it, expect } from "vitest";
+import { balanceOf, netWorth, spentIn, earnedIn, type Entry } from "./balance.js";
+import { fromMajor } from "./money.js";
+import type { AccountType } from "./accounts.js";
+
+const entry = (accountId: string, accountType: AccountType, taka: number): Entry => ({
+  accountId,
+  accountType,
+  amount: fromMajor(taka, "BDT"),
+});
+
+const salary = [entry("bank", "asset", 80_000), entry("salary", "income", -80_000)];
+const withdrawal = [entry("cash", "asset", 3_000), entry("bank", "asset", -3_000)];
+const lunch = [entry("food", "expense", 250), entry("cash", "asset", -250)];
+const cardPurchase = [entry("shopping", "expense", 500), entry("card", "liability", -500)];
+const all = [...salary, ...withdrawal, ...lunch, ...cardPurchase];
+
+describe("balance", () => {
+  it("BR-3: a balance is the sum of that account's entries", () => {
+    expect(balanceOf("bank", all, "BDT").minor).toBe(7_700_000);
+  });
+
+  it("an account with no entries has a zero balance", () => {
+    expect(balanceOf("gift", all, "BDT").minor).toBe(0);
+  });
+
+  it("FR-2.4: a withdrawal changes neither net worth nor spending", () => {
+    expect(netWorth(withdrawal, "BDT").minor).toBe(0);
+    expect(spentIn(withdrawal, "BDT").minor).toBe(0);
+  });
+
+  it("FR-2.5: a card purchase makes the card balance negative", () => {
+    expect(balanceOf("card", all, "BDT").minor).toBe(-50_000);
+  });
+
+  it("BR-5: spending counts only expense accounts", () => {
+    expect(spentIn(all, "BDT").minor).toBe(75_000);
+  });
+
+  it("income is reported as a positive amount", () => {
+    expect(earnedIn(all, "BDT").minor).toBe(8_000_000);
+  });
+
+  it("net worth is assets plus (negative) liabilities", () => {
+    expect(netWorth(all, "BDT").minor).toBe(8_000_000 - 75_000);
+  });
+});
+```
+
+**Check it works:** The FR-2.4 test proves a cash withdrawal leaves net worth unchanged and `spentIn` at zero. Coverage stays at 100%
 
 ---
 
 ## 5.6 Write the period helpers
 
-**Why:** "This month" is not obvious. You are in Asia/Dhaka, and your budget month may start on payday, not the 1st.
+**Why:** "This month" is not obvious. You are in Asia/Dhaka (UTC+6), so a purchase at 11:58 pm on 31 December is already 1 January in UTC — but it belongs to December.
 
-**Learn this:** Store every timestamp as UTC (`timestamptz`). Convert to the user's timezone only when deciding which day or month something belongs to.
+**Learn this:** Store every timestamp as UTC (`timestamptz`). Convert to the user's timezone only when deciding which day or month something belongs to. A month is the calendar month, the 1st to the last day (FR-4.4). The `budget_cycle_start_day` column from 4.4 stays at its default, 1. A `Range` includes `from` and stops just before `to`, so a query reads `occurred_at >= from and occurred_at < to`.
 
 **File:** `packages/shared/src/domain/period.ts`
 
 ```ts
+/** BR-8: a span of time as UTC instants. `from` is included, `to` is not. */
 export type Range = { from: Date; to: Date };
 
-/** Budget month containing `on`, starting on `startDay` in the user's zone. */
-export function budgetMonth(on: Date, startDay: number, timeZone: string): Range {
-  // 1. read the local Y/M/D of `on` in timeZone
-  // 2. if local day < startDay, the cycle began in the previous month
-  // 3. from = that month's startDay at 00:00 local
-  // 4. to   = the next cycle's start (exclusive)
-  // return both as UTC Dates
+/** The calendar date and clock time that `at` shows on a wall clock in `timeZone`. */
+const wallClock = (at: Date, timeZone: string) => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  }).formatToParts(at);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === type)?.value);
+  return {
+    year: part("year"),
+    month: part("month"),
+    day: part("day"),
+    hour: part("hour"),
+    minute: part("minute"),
+    second: part("second"),
+  };
+};
+
+/** How far the zone's clock is ahead of UTC at `at`, in milliseconds. Dhaka: 6 hours. */
+const offsetMs = (at: Date, timeZone: string): number => {
+  const w = wallClock(at, timeZone);
+  const wallAsUtc = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second);
+  return wallAsUtc - (at.getTime() - at.getUTCMilliseconds());
+};
+
+/**
+ * 00:00 local time on a calendar day, as a UTC instant. Date.UTC rolls day 0 or day 32
+ * into the next or previous month. The offset is read twice because it can change on
+ * that day (daylight saving time; not in Dhaka, but in other zones).
+ */
+const startOfDay = (year: number, month: number, day: number, timeZone: string): Date => {
+  const asUtc = Date.UTC(year, month - 1, day);
+  const firstGuess = asUtc - offsetMs(new Date(asUtc), timeZone);
+  return new Date(asUtc - offsetMs(new Date(firstGuess), timeZone));
+};
+
+/** FR-4.4, BR-8: the calendar month containing `on`, 1st to last day, in the user's zone. */
+export function budgetMonth(on: Date, timeZone: string): Range {
+  const { year, month } = wallClock(on, timeZone);
+  return {
+    from: startOfDay(year, month, 1, timeZone),
+    to: startOfDay(year, month + 1, 1, timeZone),
+  };
 }
 
+/** FR-4.2: Saturday to Friday, the working week in Bangladesh. */
 export function weekRange(on: Date, timeZone: string): Range {
-  // Saturday to Friday: the working week in Bangladesh
+  const { year, month, day } = wallClock(on, timeZone);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0 Sunday … 6 Saturday
+  const saturday = day - ((weekday + 1) % 7);
+  return {
+    from: startOfDay(year, month, saturday, timeZone),
+    to: startOfDay(year, month, saturday + 7, timeZone),
+  };
 }
 ```
 
-**Check it works:** Tests cover: startDay 7, a date on the 3rd (previous cycle), a date on the 7th (new cycle), and a month-end edge like the 31st
+**File:** `packages/shared/src/domain/period.test.ts`
+
+```ts
+import { describe, it, expect } from "vitest";
+import { budgetMonth, weekRange } from "./period.js";
+
+const DHAKA = "Asia/Dhaka"; // UTC+6, no daylight saving
+
+describe("FR-4.4", () => {
+  it("a purchase at 11:58 pm on 31 December in Dhaka belongs to December", () => {
+    const on = new Date("2026-12-31T17:58:00Z"); // 23:58 in Dhaka
+    expect(budgetMonth(on, DHAKA)).toEqual({
+      from: new Date("2026-11-30T18:00:00Z"), // 1 December, 00:00 in Dhaka
+      to: new Date("2026-12-31T18:00:00Z"), // 1 January, 00:00 in Dhaka
+    });
+  });
+
+  it("00:30 on 1 January in Dhaka belongs to January", () => {
+    const on = new Date("2026-12-31T18:30:00Z");
+    expect(budgetMonth(on, DHAKA).from).toEqual(new Date("2026-12-31T18:00:00Z"));
+  });
+
+  it("February 2028 has 29 days", () => {
+    const { from, to } = budgetMonth(new Date("2028-02-15T06:00:00Z"), DHAKA);
+    expect((to.getTime() - from.getTime()) / 86_400_000).toBe(29);
+  });
+
+  it("follows a daylight-saving change in other zones", () => {
+    const { from, to } = budgetMonth(new Date("2026-03-15T12:00:00Z"), "America/New_York");
+    expect(from).toEqual(new Date("2026-03-01T05:00:00Z")); // EST, UTC-5
+    expect(to).toEqual(new Date("2026-04-01T04:00:00Z")); // EDT, UTC-4
+  });
+});
+
+describe("FR-4.2", () => {
+  const week = {
+    from: new Date("2026-12-11T18:00:00Z"), // Saturday 12 December, 00:00 in Dhaka
+    to: new Date("2026-12-18T18:00:00Z"), // Saturday 19 December, 00:00 in Dhaka
+  };
+
+  it("a week runs Saturday to Friday", () => {
+    expect(weekRange(new Date("2026-12-16T06:00:00Z"), DHAKA)).toEqual(week); // Wednesday
+  });
+
+  it("Saturday starts the week and Friday 23:59 still ends it", () => {
+    expect(weekRange(new Date("2026-12-11T18:00:00Z"), DHAKA)).toEqual(week);
+    expect(weekRange(new Date("2026-12-18T17:59:00Z"), DHAKA)).toEqual(week);
+  });
+});
+```
+
+**Check it works:** All period tests pass, including 11:58 pm on 31 December, February in a leap year, and Saturday-to-Friday weeks. Coverage stays at 100%
 
 **Read:** https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat
 
@@ -402,54 +616,173 @@ export function weekRange(on: Date, timeZone: string): Range {
 **File:** `apps/api/migrations/002_ledger.ts`
 
 ```ts
-await db.schema
-  .createTable("account")
-  .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
-  .addColumn("user_id", "uuid", (c) => c.notNull().references("users.id").onDelete("cascade"))
-  .addColumn("name", "text", (c) => c.notNull())
-  .addColumn("type", "text", (c) => c.notNull())
-  .addColumn("currency", sql`char(3)`, (c) => c.notNull().defaultTo("BDT"))
-  .addColumn("is_savings", "boolean", (c) => c.notNull().defaultTo(false))
-  .addColumn("is_archived", "boolean", (c) => c.notNull().defaultTo(false))
-  .addUniqueConstraint("account_user_name_uq", ["user_id", "name"])
-  .execute();
+import { Kysely, sql } from "kysely";
 
-await db.schema
-  .createTable("transaction")
-  .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
-  .addColumn("user_id", "uuid", (c) => c.notNull().references("users.id").onDelete("cascade"))
-  .addColumn("occurred_at", "timestamptz", (c) => c.notNull())
-  .addColumn("description", "text", (c) => c.notNull())
-  .addColumn("kind", "text", (c) => c.notNull()) // expense | income | transfer | adjustment
-  .addColumn("status", "text", (c) => c.notNull().defaultTo("posted"))
-  .addColumn("reversed_by_id", "uuid")
-  .addColumn("created_at", "timestamptz", (c) => c.notNull().defaultTo(sql`now()`))
-  .execute();
+export async function up(db: Kysely<unknown>) {
+  await db.schema
+    .createTable("account")
+    .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
+    .addColumn("user_id", "uuid", (c) => c.notNull().references("users.id").onDelete("cascade"))
+    .addColumn("name", "text", (c) => c.notNull())
+    .addColumn("type", "text", (c) => c.notNull())
+    .addColumn("currency", sql`char(3)`, (c) => c.notNull().defaultTo("BDT"))
+    .addColumn("is_savings", "boolean", (c) => c.notNull().defaultTo(false))
+    .addColumn("is_archived", "boolean", (c) => c.notNull().defaultTo(false))
+    .addUniqueConstraint("account_user_name_uq", ["user_id", "name"])
+    .execute();
 
-await db.schema
-  .createTable("ledger_entry")
-  .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
-  .addColumn("transaction_id", "uuid", (c) =>
-    c.notNull().references("transaction.id").onDelete("cascade"),
-  )
-  .addColumn("account_id", "uuid", (c) => c.notNull().references("account.id"))
-  .addColumn("amount_minor", "bigint", (c) => c.notNull())
-  .addColumn("currency", sql`char(3)`, (c) => c.notNull().defaultTo("BDT"))
-  .execute();
+  await db.schema
+    .createTable("transaction")
+    .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
+    .addColumn("user_id", "uuid", (c) => c.notNull().references("users.id").onDelete("cascade"))
+    .addColumn("occurred_at", "timestamptz", (c) => c.notNull())
+    .addColumn("description", "text", (c) => c.notNull())
+    .addColumn("kind", "text", (c) => c.notNull()) // expense | income | transfer | adjustment
+    .addColumn("status", "text", (c) => c.notNull().defaultTo("posted"))
+    .addColumn("reversed_by_id", "uuid")
+    .addColumn("created_at", "timestamptz", (c) => c.notNull().defaultTo(sql`now()`))
+    .execute();
 
-await db.schema
-  .createIndex("ledger_entry_account_idx")
-  .on("ledger_entry")
-  .columns(["account_id", "transaction_id"])
-  .execute();
-await db.schema
-  .createIndex("transaction_user_time_idx")
-  .on("transaction")
-  .columns(["user_id", "occurred_at desc"])
-  .execute();
+  await db.schema
+    .createTable("ledger_entry")
+    .addColumn("id", "uuid", (c) => c.primaryKey().defaultTo(sql`gen_random_uuid()`))
+    .addColumn("transaction_id", "uuid", (c) =>
+      c.notNull().references("transaction.id").onDelete("cascade"),
+    )
+    .addColumn("account_id", "uuid", (c) => c.notNull().references("account.id"))
+    .addColumn("amount_minor", "bigint", (c) => c.notNull())
+    .addColumn("currency", sql`char(3)`, (c) => c.notNull().defaultTo("BDT"))
+    .execute();
+
+  await db.schema
+    .createIndex("ledger_entry_account_idx")
+    .on("ledger_entry")
+    .columns(["account_id", "transaction_id"])
+    .execute();
+  await db.schema
+    .createIndex("transaction_user_time_idx")
+    .on("transaction")
+    .columns(["user_id", "occurred_at desc"])
+    .execute();
+}
+
+export async function down(db: Kysely<unknown>) {
+  await db.schema.dropTable("ledger_entry").execute();
+  await db.schema.dropTable("transaction").execute();
+  await db.schema.dropTable("account").execute();
+}
 ```
 
-**Check it works:** Migration runs clean, and `\d ledger_entry` shows no balance column anywhere
+`down` drops the tables in reverse order: `ledger_entry` points at the other two, so it goes first.
+
+Tell TypeScript about the three new tables. `amount_minor` is read as a `string`: `pg` returns
+`BIGINT` as a string, because a JS number cannot hold every `BIGINT` exactly (BR-2).
+
+**File:** `apps/api/src/db/types.ts` (replace the whole file)
+
+```ts
+import type { ColumnType, Generated } from "kysely";
+import type { AccountType } from "@ledger/shared";
+
+/** Read as a Date, written as a Date or an ISO string. */
+type Timestamp = ColumnType<Date, Date | string, Date | string>;
+
+export interface UsersTable {
+  id: Generated<string>;
+  email: string;
+  password_hash: string;
+  timezone: Generated<string>;
+  budget_cycle_start_day: Generated<number>;
+  reporting_currency: Generated<string>;
+  settings: Generated<Record<string, unknown>>;
+  created_at: Generated<Timestamp>;
+}
+
+export interface AccountTable {
+  id: Generated<string>;
+  user_id: string;
+  name: string;
+  type: AccountType;
+  currency: Generated<string>;
+  is_savings: Generated<boolean>;
+  is_archived: Generated<boolean>;
+}
+
+export interface TransactionTable {
+  id: Generated<string>;
+  user_id: string;
+  occurred_at: Timestamp;
+  description: string;
+  kind: "expense" | "income" | "transfer" | "adjustment";
+  status: Generated<string>;
+  reversed_by_id: string | null;
+  created_at: Generated<Timestamp>;
+}
+
+export interface LedgerEntryTable {
+  id: Generated<string>;
+  transaction_id: string;
+  account_id: string;
+  /** BR-2: pg reads BIGINT as a string. BR-4: never updated, so the update type is `never`. */
+  amount_minor: ColumnType<string, number | bigint | string, never>;
+  currency: Generated<string>;
+}
+
+export interface DB {
+  users: UsersTable;
+  account: AccountTable;
+  transaction: TransactionTable;
+  ledger_entry: LedgerEntryTable;
+}
+```
+
+Now the seed from 4.9 can create the default chart of accounts too.
+
+**File:** `apps/api/src/db/seed.ts` (replace the whole file)
+
+```ts
+import { DEFAULT_ACCOUNTS } from "@ledger/shared";
+import { db } from "./index.js";
+
+const DEV_EMAIL = "dev@ledger.local";
+
+// "on conflict do nothing": running the seed twice leaves one user, not two
+await db
+  .insertInto("users")
+  .values({ email: DEV_EMAIL, password_hash: "not-a-real-hash" }) // Feature 04 adds real passwords
+  .onConflict((oc) => oc.column("email").doNothing())
+  .execute();
+
+const user = await db
+  .selectFrom("users")
+  .select("id")
+  .where("email", "=", DEV_EMAIL)
+  .executeTakeFirstOrThrow();
+
+await db
+  .insertInto("account")
+  .values(
+    DEFAULT_ACCOUNTS.map((a) => ({
+      user_id: user.id,
+      name: a.name,
+      type: a.type,
+      is_savings: a.isSavings ?? false,
+    })),
+  )
+  .onConflict((oc) => oc.columns(["user_id", "name"]).doNothing())
+  .execute();
+
+console.log(`dev user id: ${user.id}`);
+await db.destroy();
+```
+
+```bash
+pnpm --filter @ledger/api migrate
+pnpm --filter @ledger/api seed
+```
+
+**Check it works:** Migration runs clean, `\d ledger_entry` shows no balance column anywhere, and
+`select count(*) from account;` is 15 — still 15 after running the seed a second time
 
 ---
 
@@ -461,24 +794,43 @@ await db.schema
 
 **File:** `apps/api/migrations/003_balanced_trigger.ts`
 
-```sql
-CREATE OR REPLACE FUNCTION check_balanced() RETURNS trigger AS $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM ledger_entry
-    WHERE transaction_id = NEW.transaction_id
-    GROUP BY transaction_id, currency
-    HAVING SUM(amount_minor) <> 0
-  ) THEN
-    RAISE EXCEPTION 'unbalanced transaction %', NEW.transaction_id;
-  END IF;
-  RETURN NULL;
-END $$ LANGUAGE plpgsql;
+Kysely has no builder for functions or triggers, so the migration runs plain SQL with `sql`.
 
-CREATE CONSTRAINT TRIGGER ledger_balanced
-  AFTER INSERT OR UPDATE ON ledger_entry
-  DEFERRABLE INITIALLY DEFERRED
-  FOR EACH ROW EXECUTE FUNCTION check_balanced();
+```ts
+import { Kysely, sql } from "kysely";
+
+export async function up(db: Kysely<unknown>) {
+  await sql`
+    CREATE OR REPLACE FUNCTION check_balanced() RETURNS trigger AS $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 FROM ledger_entry
+        WHERE transaction_id = NEW.transaction_id
+        GROUP BY transaction_id, currency
+        HAVING SUM(amount_minor) <> 0
+      ) THEN
+        RAISE EXCEPTION 'unbalanced transaction %', NEW.transaction_id;
+      END IF;
+      RETURN NULL;
+    END $$ LANGUAGE plpgsql
+  `.execute(db);
+
+  await sql`
+    CREATE CONSTRAINT TRIGGER ledger_balanced
+      AFTER INSERT OR UPDATE ON ledger_entry
+      DEFERRABLE INITIALLY DEFERRED
+      FOR EACH ROW EXECUTE FUNCTION check_balanced()
+  `.execute(db);
+}
+
+export async function down(db: Kysely<unknown>) {
+  await sql`DROP TRIGGER ledger_balanced ON ledger_entry`.execute(db);
+  await sql`DROP FUNCTION check_balanced()`.execute(db);
+}
+```
+
+```bash
+pnpm --filter @ledger/api migrate
 ```
 
 **Check it works:** Migration applies without error
@@ -493,16 +845,30 @@ CREATE CONSTRAINT TRIGGER ledger_balanced
 
 ```sql
 -- docker compose exec db psql -U ledger -d ledger
+-- first find the ids to use: the seeded user (4.9) and two of its accounts (5.7)
+select id from users;
+select id, name from account where name in ('Food', 'Cash in pocket');
+
 begin;
 insert into transaction (user_id, occurred_at, description, kind)
-  values ('<a real user id>', now(), 'broken', 'expense')
+  values ('<the user id>', now(), 'broken', 'expense')
   returning id;
 -- use that id below, and insert only ONE leg:
 insert into ledger_entry (transaction_id, account_id, amount_minor)
-  values ('<that id>', '<a real account id>', 25000);
+  values ('<that id>', '<the Food id>', 25000);
 commit;   -- this must fail
 ```
 
-**Check it works:** COMMIT fails with `ERROR: unbalanced transaction`. Add the matching -25000 leg and it commits
+A failed COMMIT rolls the whole transaction back, so nothing was saved. To see the good
+case, run the same `begin` and both inserts again (with the new transaction id), add the
+matching leg before `commit`, and it commits:
+
+```sql
+insert into ledger_entry (transaction_id, account_id, amount_minor)
+  values ('<the new id>', '<the Cash in pocket id>', -25000);
+commit;   -- this succeeds
+```
+
+**Check it works:** The first COMMIT fails with `ERROR: unbalanced transaction`. The balanced one commits
 
 **Next:** Write this as an automated test in Feature 01 once Testcontainers is set up.

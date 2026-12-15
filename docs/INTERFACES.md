@@ -100,14 +100,8 @@ export type Category = {
   isArchived: boolean;
 };
 
-/** FR-5.6, FR-5.7 */
-export type Budget = {
-  id: string;
-  categoryId: string;
-  amountMinor: number;
-  period: "month" | "year";
-  carryForward: boolean; // monthly only. The carried amount is computed, never stored
-};
+/** FR-13 replaces per-category budgets: a budget is a plan line of kind "spend".
+ *  The plan's types (PlanLine, MonthPlan, PlanMove) are set in Feature 06, Step 2. */
 
 /** FR-11.3. A target, never money (D6). */
 export type PlanItem = {
@@ -144,7 +138,7 @@ export type Me = {
   id: string;
   email: string;
   timezone: string; // rule-changing: real column
-  budgetCycleStartDay: number; // rule-changing: real column
+  budgetCycleStartDay: number; // always 1: months are calendar months (FR-4.4). Kept so a change is a setting, not a migration
   yearStartMonth: number; // 1–12, rule-changing: real column (FR-11.7)
   settings: UserSettings; // display-only: jsonb. settings.locale is "en" | "bn", default "en" (FR-10.1, FR-10.6)
 };
@@ -227,16 +221,17 @@ requires a valid access token.
 | `POST /categories`               | name, kind, parentId                              | `Category`                                           | FR-5.1             |
 | `PATCH /categories/:id`          | name, isArchived                                  | `Category`                                           | FR-5.1             |
 | `GET /rules` · `POST /rules`     | pattern, categoryId, priority                     | `Rule[]`                                             | FR-5.2, FR-5.4     |
-| `GET /budgets` · `POST /budgets` | categoryId, amountMinor, period, carryForward     | `Budget[]`                                           | FR-5.3, 5.6, 5.7   |
-| `GET /me` · `PATCH /me`          | timezone, budgetCycleStartDay, yearStartMonth, settings | `Me`                                           | FR-10.1, FR-11.7   |
+| `/month-plan`, `/default-plan`, `/month-plan/moves` | monthly plan lines, income lines, moves with a required reason — shapes set in Feature 06, Step 2 | — | FR-13 (replaces FR-5.3, 5.6, 5.7) |
+| `/loans`, `/loans/:id/payments` | loans you owe and money you lent — shapes set in Feature 07b, Step 2 | — | FR-14 |
+| `GET /me` · `PATCH /me`          | timezone, yearStartMonth, settings                 | `Me`                                                 | FR-10.1, FR-11.7   |
 | `GET /reports/daily`             | `?date`                                           | `DailyReport`                                        | FR-4.1             |
 | `GET /reports/weekly`            | `?weekOf`                                         | `WeeklyReport`                                       | FR-4.2             |
 | `GET /reports/monthly`           | `?month`                                          | `MonthlyReport`                                      | FR-4.3, FR-4.4     |
 | `GET /reports/net-worth-series`  | from, to                                          | `{ date, minor }[]`                                  | FR-4.6             |
 | `GET /reports/income-history`    | categoryId, from, to                              | `{ month, minor }[]`                                 | FR-4.7             |
 | `GET /reports/yearly`            | `?planYear`                                       | `YearlyReport`                                       | FR-4.8             |
-| `GET /plan` · `POST /plan/items` | `?planYear` · `PlanItem` without id               | `PlanItemStatus[]` · `PlanItem`                      | FR-11.3, FR-11.5   |
-| `PATCH /plan/items/:id` · `DELETE` | name, amountMinor, dueMonth, potAccountId       | `PlanItem` · 204                                     | FR-11.3            |
+| `GET /yearly-plan` · `POST /yearly-plan/items` | `?planYear` · `PlanItem` without id               | `PlanItemStatus[]` · `PlanItem`                      | FR-11.3, FR-11.5   |
+| `PATCH /yearly-plan/items/:id` · `DELETE` | name, amountMinor, dueMonth, potAccountId       | `PlanItem` · 204                                     | FR-11.3            |
 | `GET /goals` · `POST /goals`     | accountId, name, targetMinor or monthsOfSpending  | `Goal[]` with progress                               | 17.4, FR-11.6      |
 | `GET /schedules` · `POST /schedules` | `Schedule` without id                         | `Schedule[]` · `Schedule`                            | FR-12.1            |
 | `GET /schedules/due`             | —                                                 | `{ schedule, dueOn }[]`                              | FR-12.2            |
@@ -368,7 +363,7 @@ export type WeeklyReport = {
 
 export type MonthlyReport = {
   // FR-4.3, FR-4.4
-  cycleFrom: string; // respects budgetCycleStartDay
+  cycleFrom: string; // first day of the calendar month (FR-4.4)
   cycleTo: string;
   incomeBySource: CategoryLine[];
   expenseByCategory: CategoryLine[];
@@ -379,7 +374,7 @@ export type MonthlyReport = {
   liquidMinor: number;
   savingsMinor: number;
   unaccountedMinor: number; // FR-6.4
-  budgets: { categoryId: string; budgetMinor: number; spentMinor: number }[];
+  lines: { lineId: string; allocatedMinor: number; usedMinor: number; availableMinor: number }[]; // FR-13.8
 };
 ```
 
@@ -392,7 +387,6 @@ export type YearlyReport = {
   to: string; // respects yearStartMonth (FR-11.7)
   months: { month: string; incomeMinor: number; expenseMinor: number; savedMinor: number }[];
   plan: PlanItemStatus[];
-  yearlyBudgets: { categoryId: string; budgetMinor: number; spentMinor: number }[];
 };
 ```
 
@@ -470,10 +464,10 @@ export const qk = {
   transactions: (f: ListFilters) => ["transactions", f] as const,
   transaction: (id: string) => ["transaction", id] as const,
   categories: ["categories"] as const,
-  budgets: (month: string) => ["budgets", month] as const,
+  monthPlan: (month: string) => ["monthPlan", month] as const, // FR-13
   report: (kind: "daily" | "weekly" | "monthly", at: string) => ["report", kind, at] as const,
   review: ["review"] as const,
-  plan: (planYear: number) => ["plan", planYear] as const,
+  yearlyPlan: (planYear: number) => ["yearlyPlan", planYear] as const,
   goals: ["goals"] as const,
   schedules: ["schedules"] as const,
   schedulesDue: ["schedules", "due"] as const,
@@ -490,9 +484,9 @@ After a write, invalidate exactly these:
 | `createAccount`      | accounts                                 |
 | `countCash`          | accounts, netWorth, transactions, report |
 | `resolveReview`      | review, transactions, accounts, netWorth |
-| `confirmSchedule`    | schedulesDue, schedules, accounts, netWorth, transactions, report, plan |
-| `savePlanItem`       | plan                                     |
-| `patchMe`            | me, report, plan (cycle or year start may have moved) |
+| `confirmSchedule`    | schedulesDue, schedules, accounts, netWorth, transactions, report, monthPlan, yearlyPlan |
+| `savePlanItem`       | yearlyPlan                               |
+| `patchMe`            | me, report, yearlyPlan (year start may have moved) |
 
 `patchTransaction` deliberately does not invalidate balances: BR-4 means money cannot
 have changed.
@@ -544,7 +538,7 @@ Full column lists live in the migrations. This is the relationship map.
 users ──┬── account ──── ledger_entry ──── transaction
         │                                       │
         ├── category ───────────────────────────┤
-        ├── budget                               │
+        ├── plan_line / month_plan / plan_move   │  (FR-13, Feature 06)
         ├── categorization_rule                  │
         ├── refresh_token                        │
         ├── device_token ─── raw_message ────────┘  (source_message_id)

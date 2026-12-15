@@ -23,7 +23,7 @@ One user will never need two API instances. You run two anyway, because a second
 - A **load test** sends many requests on purpose and records how the server copes. **k6** runs a script of **virtual users (VUs)**: loops that act like one person each.
 - **Throughput** is requests per second. **p95** is the time 95% of requests beat. It shows the slow tail that an average hides. NFR-1 is a p95 target: a monthly report under 300 ms.
 - Test **staging, never production**: a second Compose project on the VPS (`/opt/ledger-staging`, `name: ledger-staging`, its own database seeded by B1, `staging.yourdomain.com` in Nginx). Run it at a quiet hour, because it shares the CPU with production.
-- Raise the staging rate limit first (read `limit` from `config.THROTTLE_LIMIT`, default 120). Otherwise you are load-testing the rate limiter.
+- Raise the staging rate limit first: add `THROTTLE_LIMIT: z.coerce.number().default(120)` to `config.ts`, use it as the `limit` in 21.9's `ThrottlerModule.forRoot`, and set it high in staging's `api.env`. Otherwise you are load-testing the rate limiter.
 
 **File:** `load/baseline.js`
 
@@ -43,7 +43,7 @@ export function setup() {
   const res = http.post(`${BASE}/auth/login`, JSON.stringify({ email: __ENV.EMAIL, password: __ENV.PASSWORD }), {
     headers: { "Content-Type": "application/json" },
   });
-  return { token: res.json("accessToken") };
+  return { token: res.json("data.accessToken") }; // every body is { data } (INTERFACES §2)
 }
 
 export default function ({ token }) {
@@ -58,7 +58,7 @@ export default function ({ token }) {
 ```
 
 ```bash
-# on the server, so Dhaka's internet is not part of the number
+# on the server, so Dhaka's internet is not part of the number. Copy load/ there first (scp)
 docker run --rm -i --network host -e BASE_URL=https://staging.yourdomain.com/api \
   -e EMAIL=... -e PASSWORD=... -e VUS=10 grafana/k6 run - < load/baseline.js
 docker stats --no-stream        # in a second terminal while it runs: CPU per container
@@ -165,15 +165,24 @@ for i in $(seq 1 200); do curl -s -o /dev/null -w "%{http_code}\n" \
 - Decide what happens when Redis is down. With this storage, requests fail. Rate limits protect; they are not correctness. For this app, **failing open** (allow the request, log a warning) is the better trade. Add it once you have watched it fail.
 
 ```bash
-pnpm --filter @ledger/api add @nest-lab/throttler-storage-redis ioredis   # Nest 12 support: unverified — check current docs
+pnpm --filter @ledger/api add @nest-lab/throttler-storage-redis ioredis
 ```
+
+`@nest-lab/throttler-storage-redis` 1.2.0 lists Nest up to 11 as peers (checked 2026-12-14), so
+pnpm warns about Nest 12. It only calls `@nestjs/throttler` 6, which supports Nest 12. If it
+fails at startup, write the storage yourself: one class with an `increment()` that runs Redis
+`INCR` and `PEXPIRE` — about 15 lines, the same choice as `nestjs-zod` in 21.5.
+
+`REDIS_URL` is **optional** in `config.ts` (`z.url().optional()`). Tests, CI, local dev and
+the Phase 24 lab have no Redis: without it, keep the default in-memory storage.
 
 **File:** `apps/api/src/app.module.ts` (the throttler import from 21.9)
 
 ```ts
 ThrottlerModule.forRoot({
   throttlers: [{ ttl: 60_000, limit: config.THROTTLE_LIMIT }],
-  storage: new ThrottlerStorageRedisService(new Redis(config.REDIS_URL)), // ADR 0004: shared by all instances
+  // ADR 0004: shared by all instances. No REDIS_URL: in-memory, as in 21.9
+  storage: config.REDIS_URL ? new ThrottlerStorageRedisService(new Redis(config.REDIS_URL)) : undefined,
 }),
 ```
 
@@ -266,7 +275,7 @@ docker compose up -d --no-deps worker
 | Looking at jobs | SQL | A dashboard (Bull Board) |
 | New moving parts | None | Redis becomes critical |
 
-**Exercise:** in a branch, port the `rollup` job to BullMQ and time 10,000 jobs both ways. Then write `docs/adr/0005-keep-pg-boss.md` with the numbers, and delete the branch.
+**Exercise:** in a branch, port the `rollup` job to BullMQ and time 10,000 jobs both ways. Then write `docs/adr/0006-keep-pg-boss.md` with the numbers, and delete the branch.
 
 **Check it works:** The ADR names the deciding row, and says what would change the decision: thousands of jobs a second, which one user never sends
 

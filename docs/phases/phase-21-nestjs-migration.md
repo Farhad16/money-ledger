@@ -37,7 +37,7 @@ You built every piece of the backend by hand. Now you move it to NestJS and see 
 | `logger.ts` (pino-http, request id, redaction)        | nestjs-pino `LoggerModule` with the same options                  |
 | helmet, cors, cookies, body limit                     | `app.use(helmet())`, `app.enableCors()`, `app.useBodyParser()`    |
 | SIGTERM handler                                       | `app.enableShutdownHooks()` + `onApplicationShutdown()`           |
-| `express-rate-limit` (Phases 7 and 13)                | `@nestjs/throttler` guard + `@Throttle()`                         |
+| `express-rate-limit` (F04.4.9 and 13.3)               | `@nestjs/throttler` guard + `@Throttle()`                         |
 | node-cron + `enqueue()` (seam S2)                     | `@nestjs/schedule` `@Cron()` calling the same `enqueue()`         |
 | `context.ts`, timing middleware, Sentry (Phase 14)    | Keep as they are: `app.use(...)` and `instrument.ts` imported first |
 
@@ -90,8 +90,8 @@ cd apps/api-nest && rm .gitattributes .oxlintrc.json .prettierrc AGENTS.md READM
 **File:** `apps/api-nest/package.json` (edit the generated file)
 
 - `"name": "@ledger/api-nest"` for now; it becomes `@ledger/api` in step 21.12.
-- Scripts: `dev` → `nest start --watch`, `build` → `nest build`, `start` → `node dist/main.js`, `typecheck` → `tsc --noEmit`, `test` → `vitest run`, `test:e2e` → `vitest run --config ./vitest.config.e2e.ts`. Delete the rest, including `deploy`.
-- Add `"@ledger/shared": "workspace:^"` to `dependencies`. Delete `@nestjs/mau`, `oxlint`, `oxlint-tsgolint` and `prettier` from `devDependencies`. Then `pnpm install`.
+- Scripts: `dev` → `nest start --watch`, `build` → `nest build`, `start` → `node dist/main.js`, `typecheck` → `tsc --noEmit`, `test` → `vitest run`, `test:e2e` → `vitest run --config ./vitest.config.e2e.ts`, and keep the two from Express: `migrate` → `tsx src/db/migrate-cli.ts`, `seed` → `tsx src/db/seed.ts` (CI step 12.2 runs `migrate`). Delete the rest, including `deploy`.
+- Add `"@ledger/shared": "workspace:^"` to `dependencies` and `tsx` to `devDependencies`. Delete `@nestjs/mau`, `oxlint`, `oxlint-tsgolint` and `prettier` from `devDependencies`. Then `pnpm install`.
 
 **File:** `apps/api-nest/tsconfig.json` — keep the generated one. Do **not** extend `tsconfig.base.json`: its `verbatimModuleSyntax` and `moduleResolution: Bundler` are made for Vite, and they fight Nest's decorator metadata. Add `"noUncheckedIndexedAccess": true` if you want the base's strictness back.
 
@@ -311,13 +311,14 @@ In `app.module.ts`, import `ConfigModule`, `DatabaseModule` and `AccountsModule`
 Then the rest, in this order — each one only depends on modules already moved:
 
 1. `health` (`/health`, `/ready`, `@Public()` on the controller)
-2. `auth` (register, login, refresh, logout, `/me`; cookies via `@Res({ passthrough: true })`)
-3. `accounts` ✔ — then `categories` (with rules and budgets)
-4. `transactions` (imports `AccountsModule` for ownership checks)
-5. `reports` (and net worth)
-6. `plan` (plan items, goals), then `schedules` (confirm and skip)
-7. `ingest` (ingest, review, reprocess). Step 16.3 put SQL in the route — move it into an `IngestService` first, so the controller only calls a service.
-8. `export` and `DELETE /me`
+2. `auth` (register, login, refresh, logout, `/me`, password reset and email verification from Feature 04b; cookies via `@Res({ passthrough: true })`)
+3. `accounts` ✔ (with the cash count from Feature 08) — then `categories` (with rules)
+4. `transactions` (imports `AccountsModule` for ownership checks), then `loans` (Feature 07b)
+5. `monthly plan` (Feature 06: lines, allocations, moves, month-start check, the feature flag)
+6. `reports` (with net worth and the dashboard)
+7. `yearly plan` (plan items, goals), then `schedules` (confirm and skip)
+8. `ingest` (ingest, review, reprocess). The controller calls `IngestService` only; if any SQL is still in a route, move it into a repository first.
+9. `receipts` (Feature 09b signed URLs), `export` and `DELETE /me`
 
 **Check it works:** With `docker compose up -d`, `curl -H "authorization: Bearer <token>" localhost:3000/accounts` returns the same JSON as the Express app on port 4000. (The scaffold's `main.ts` still listens on 3000 until step 21.8.)
 
@@ -354,6 +355,7 @@ LoggerModule.forRoot({
 ```ts
 export function configureApp(app: NestExpressApplication): NestExpressApplication {
   app.useLogger(app.get(Logger)); // Logger from nestjs-pino
+  if (config.NODE_ENV === "production") app.set("trust proxy", 1); // F04.4.9: real client IP behind Fly's proxy
   app.useBodyParser("json", { limit: "100kb" }); // step 13.4
   app.use(helmet({ /* options from step 13.1 */ }));
   app.use(cookieParser());
@@ -393,7 +395,12 @@ export class UserThrottlerGuard extends ThrottlerGuard {
 }
 ```
 
-In `app.module.ts`, import `ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }])` and add `{ provide: APP_GUARD, useClass: UserThrottlerGuard }` **after** the `AuthGuard` entry. On the auth controller: `@Throttle({ default: { limit: 10, ttl: 15 * 60_000 } })` on login and register. `@SkipThrottle()` on `/health`.
+In `app.module.ts`, import `ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }])` and add `{ provide: APP_GUARD, useClass: UserThrottlerGuard }` **after** the `AuthGuard` entry. On the auth controller: `@Throttle({ default: { limit: config.AUTH_LIMIT, ttl: 15 * 60_000 } })` on login and register. `@SkipThrottle()` on `/health`.
+
+**Two differences from F04.4.9 that the tests will hit:**
+
+- The limit is no longer a `createApp` option. Add `AUTH_LIMIT: z.coerce.number().default(10)` to `config.ts` and set `AUTH_LIMIT=1000` in the test setup file. Otherwise the tests, which register many users from one IP, get 429. The one 429 test moves to its own file that sets `process.env.AUTH_LIMIT = "2"` inside `vi.hoisted()`, which runs before the imports.
+- The throttler counts **every** request, not only failures (`skipSuccessfulRequests` has no twin here). Ten logins in 15 minutes, good or bad, now hit the limit. Fine for one user; write it down.
 
 **Check it works:** Eleven wrong logins in a row: the eleventh returns 429 with `error.code = "rate_limited"`.
 
@@ -469,7 +476,7 @@ const moduleRef = await Test.createTestingModule({
 await expect(moduleRef.get(AccountService).byId("u1", "a1")).rejects.toMatchObject({ code: "not_found" });
 ```
 
-Rename test files to the scaffold's pattern (`*.e2e-spec.ts` for route tests, `*.spec.ts` for unit tests), or change `include` in the two `vitest.config*.ts` files to match your names. Bring over the coverage thresholds from step 10.7.
+Rename test files to the scaffold's pattern (`*.e2e-spec.ts` for route tests, `*.spec.ts` for unit tests), or change `include` in the two `vitest.config*.ts` files to match your names. Copy `globalSetup` and `setupFiles` from `apps/api/vitest.config.ts` (F04.4.4) into the e2e config too, pointing at `test/globalSetup.ts` and `test/setup.ts`: without them no database starts. Bring over the coverage thresholds from step 10.7.
 
 **Check it works:** `pnpm --filter @ledger/api-nest test && pnpm --filter @ledger/api-nest test:e2e` — every test that passed on Express passes here, with no assertion edited.
 
@@ -482,9 +489,12 @@ Rename test files to the scaffold's pattern (`*.e2e-spec.ts` for route tests, `*
 **Why:** Two backends in one repo is a temporary state. Finish the swap in one commit so `main` never has both.
 
 ```bash
+cp apps/api/Dockerfile apps/api-nest/Dockerfile   # git rm deletes it; you change one line below
 git rm -r apps/api
+rm -rf apps/api      # untracked leftovers (.env, node_modules, dist). If the folder survives,
+                     # git mv puts api-nest INSIDE it, at apps/api/api-nest
 git mv apps/api-nest apps/api
-# in apps/api/package.json: "name": "@ledger/api"
+# in apps/api/package.json: "name": "@ledger/api"; in apps/api/.env: PORT=4000 again
 pnpm install
 grep -rn "server\.ts\|server\.js\|api-nest" apps .github docker-compose*.yml
 # after fixing the hits and the Dockerfile below:
@@ -492,9 +502,9 @@ docker build -f apps/api/Dockerfile -t ledger-api .
 docker run --rm -p 4000:4000 --env-file apps/api/.env ledger-api
 ```
 
-Fix each hit. `src/db/migrate.ts` still compiles to `dist/db/migrate.js`, so the `migrate` service in step 11.5 does not change. In `vitest.config.ts`, the coverage exclude `src/server.ts` becomes `src/main.ts`.
+Fix each hit. `src/db/migrate-cli.ts` (step 4.4) still compiles to `dist/db/migrate-cli.js`, so the `migrate` service from step 11.5 does not change — make sure its `command` runs `dist/db/migrate-cli.js`: `dist/db/migrate.js` only defines a function and migrates nothing. In `vitest.config.ts`, the coverage exclude `src/server.ts` becomes `src/main.ts`.
 
-**File:** `apps/api/Dockerfile` — the step 11.1 file stays. Only the last line changes:
+**File:** `apps/api/Dockerfile` — the step 11.1 file you copied over. Only the last line changes:
 
 ```dockerfile
 CMD ["node", "dist/main.js"]

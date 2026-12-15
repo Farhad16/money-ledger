@@ -65,7 +65,8 @@ packages:
 {
   "name": "money-ledger",
   "private": true,
-  "packageManager": "pnpm@10.0.0",
+  "type": "module",
+  "packageManager": "pnpm@10.12.4",
   "engines": { "node": ">=22" },
   "scripts": {
     "dev": "pnpm -r --parallel dev",
@@ -78,7 +79,7 @@ packages:
 }
 ```
 
-**Check it works:** `pnpm lint` fails with "eslint not found" — correct for now, you install it in step 1.7
+**Check it works:** `pnpm lint` fails with "eslint: command not found" — correct for now, you install it in step 1.7
 
 **Read:** https://pnpm.io/filtering
 
@@ -135,13 +136,16 @@ mkdir -p apps/api/src apps/web packages/shared/src
 
 **Why:** This is the payoff of the monorepo. One definition of a type, used by backend and frontend, so they can never drift apart.
 
-**Learn this:** Create these three files yourself. `index.ts` goes inside `src/`, because `main`
+**Learn this:** Create these four files yourself. `index.ts` goes inside `src/`, because `main`
 points at `./src/index.ts`.
 
 pnpm only treats a folder as a package once it has a `package.json` with a `name`, so
 `apps/api` needs one too — otherwise the link fails with "No projects matched the filters".
 `--workspace` downloads nothing: pnpm writes `"@ledger/shared": "workspace:*"` into the
 api's `package.json` and puts a shortcut in `apps/api/node_modules`.
+
+The shared `tsconfig.json` is what its `typecheck` script reads. Without it, `tsc --noEmit`
+has no files to check, prints its help text and fails — and CI in 1.12 goes red.
 
 **File:** `packages/shared/package.json`
 
@@ -165,6 +169,15 @@ export const CURRENCY = "BDT" as const;
 export type AccountType = "asset" | "liability" | "income" | "expense" | "equity";
 ```
 
+**File:** `packages/shared/tsconfig.json`
+
+```json
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src"]
+}
+```
+
 **File:** `apps/api/package.json` (step 3.1 adds the scripts)
 
 ```json
@@ -183,7 +196,10 @@ pnpm -r ls --depth -1
 **Check it works:**
 
 - `pnpm -r ls --depth -1` lists both `@ledger/api` and `@ledger/shared`
-- In `apps/api/src/index.ts`, `import { CURRENCY } from "@ledger/shared"` resolves with no red underline
+- `pnpm --filter @ledger/shared typecheck` passes with no errors
+- In a throwaway `apps/api/src/index.ts`, `import { CURRENCY } from "@ledger/shared"` resolves
+  with no red underline. Then delete the file: `rm apps/api/src/index.ts`. An unused import
+  fails `pnpm lint` in 1.7, and step 3.2 writes the real api code.
 
 **Read:** https://pnpm.io/workspaces#workspace-protocol-workspace
 
@@ -250,8 +266,12 @@ pnpm lint
 
 **Learn this:** ESLint checks code correctness. Prettier only handles layout. Keep them separate so they never argue.
 
-Both files go in the **repo root**, next to the root `package.json`. One copy covers every
+All three files go in the **repo root**, next to the root `package.json`. One copy covers every
 package, because Prettier and editors look upward from a file until they find one.
+
+`.prettierignore` keeps Prettier off `pnpm-lock.yaml`. pnpm writes that file in its own style;
+if Prettier reformats it, every `pnpm add` rewrites it back and each commit carries hundreds
+of noise lines.
 
 ```bash
 pnpm add -Dw prettier
@@ -280,6 +300,12 @@ end_of_line = lf
 charset = utf-8
 insert_final_newline = true
 trim_trailing_whitespace = true
+```
+
+**File:** `.prettierignore` (repo root)
+
+```
+pnpm-lock.yaml
 ```
 
 **Check it works:** `pnpm format` rewrites files and a second run changes nothing
@@ -384,9 +410,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm

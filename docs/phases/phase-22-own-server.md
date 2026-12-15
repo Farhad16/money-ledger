@@ -64,7 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/login-action@v3
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
       - run: |
@@ -109,6 +109,8 @@ sudo -u deploy docker login ghcr.io -u <you>         # a token with read:package
 - `api.ports`: `"127.0.0.1:4000:4000"` — loopback only, because of the Docker trap (22.1). `db` gets no `ports:` at all.
 - `api.logging`: `{ driver: json-file, options: { max-size: "10m", max-file: "5" } }`.
 - Delete the `web` service: Nginx serves those files (22.6). Next to the file, with `chmod 600`: `.env` (`GH_OWNER`, `DB_PASSWORD`, `IMAGE_TAG` = a full sha from 22.2) and `api.env` (what `fly secrets` held, with `DATABASE_URL=postgres://ledger:<password>@db:5432/ledger`).
+
+Check that `migrate`'s `command` runs `dist/db/migrate-cli.js` (21.12): `dist/db/migrate.js` only defines a function and migrates nothing.
 
 **Check it works:** In `/opt/ledger`, `sudo -u deploy docker compose up -d --wait api` ends healthy and `curl 127.0.0.1:4000/ready` says `ready`. After `sudo reboot`, the same curl works without you starting anything
 
@@ -156,7 +158,8 @@ WantedBy=timers.target
 
 ```bash
 age-keygen -o ~/ledger-backup.key        # ON YOUR LAPTOP. Copy the "age1..." public key
-# server: public key -> /opt/ledger/backup-recipient.txt; mkdir /opt/ledger/backups
+# server, as deploy (it owns /opt/ledger): public key -> /opt/ledger/backup-recipient.txt
+sudo -u deploy mkdir /opt/ledger/backups && sudo chmod +x /opt/ledger/backup.sh
 sudo apt install age rclone && sudo -u deploy rclone config   # an "r2" S3 remote (unverified — check current docs)
 sudo systemctl daemon-reload && sudo systemctl enable --now ledger-backup.timer
 sudo systemctl start ledger-backup.service && journalctl -u ledger-backup -n 20
@@ -209,6 +212,12 @@ sudo certbot certonly --nginx -d vps.yourdomain.com \
 - A **reverse proxy** takes the browser's request and forwards it to a program behind it. The browser only talks to Nginx; the API never faces the internet. `proxy_pass http://127.0.0.1:4000/;` ends in `/`, so Nginx cuts `/api`: `/api/accounts` reaches the API as `/accounts`. No route changes.
 - **HSTS** (`Strict-Transport-Security`) tells the browser "HTTPS only here, for a year". **gzip** compresses text; on mobile data that saves real seconds.
 - **The `add_header` trap:** a location with its own `add_header` drops every header from the level above. So each static location includes the headers file. `/api/` adds none: helmet sets them (13.1). The CSP starts as Report-Only: fix what the console reports for a week, then drop `-Report-Only`. `http2 on;` needs Nginx 1.25.1+; on Nginx 1.24 write `listen 443 ssl http2;`.
+
+The site's files live in `/var/www/ledger`, written by `deploy` (22.8). Create the folder now:
+
+```bash
+sudo mkdir -p /var/www/ledger/releases && sudo chown -R deploy:deploy /var/www/ledger
+```
 
 **File:** `/etc/nginx/snippets/ledger-headers.conf`
 
@@ -264,7 +273,7 @@ server {
 }
 ```
 
-**Check it works:** `sudo nginx -t` passes. `curl -I https://vps.yourdomain.com/` shows `strict-transport-security`. An `/assets/*.js` file fetched with `-H "Accept-Encoding: gzip"` shows `content-encoding: gzip`. `/api/health` returns `"status":"ok"`
+**Check it works:** `sudo nginx -t` passes. `curl -I https://vps.yourdomain.com/` shows `strict-transport-security` (a 404 for now: no release exists until the first deploy in 22.8). `/api/health` returns `"status":"ok"`. After 22.8's first deploy: an `/assets/*.js` file fetched with `-H "Accept-Encoding: gzip"` shows `content-encoding: gzip`
 
 **Read:** https://nginx.org/en/docs/http/ngx_http_proxy_module.html
 
@@ -277,9 +286,9 @@ server {
 **Learn this:** An **origin** is scheme + host + port. `https://app.yourdomain.com` calling `https://app.yourdomain.com/api` is **same-origin**: no CORS rules, cookies sent normally.
 
 - **Cookie:** `sameSite: "lax"`, no more `"none"`. `path` becomes `"/api/auth"`, the path the browser sees. Left as `/auth`, the browser silently stops sending the refresh cookie.
-- **Frontend:** `VITE_API_URL=/api`. Step 2's `z.url()` rejects a relative path; allow `z.string().startsWith("/")` too. Phase 18's service worker rule matches `/api/` paths, so it now matches your API calls. **Dev mirrors prod** with a Vite proxy: `server.proxy: { "/api": { target: "http://localhost:4000", rewrite: (p) => p.replace(/^\/api/, "") } }`. Same paths, same cookie in dev and prod.
+- **Frontend:** `VITE_API_URL=/api`. Step 2's `z.url()` rejects a relative path; allow `z.string().startsWith("/")` too. Phase 18's service worker rule is built from `VITE_API_URL` (18.5), so the new build matches `/api/` by itself. The Android app (Phase 19) keeps an absolute URL, `https://app.yourdomain.com/api`: inside it, `/api` would mean the phone. **Dev mirrors prod** with a Vite proxy: `server.proxy: { "/api": { target: "http://localhost:4000", rewrite: (p) => p.replace(/^\/api/, "") } }`. Same paths, same cookie in dev and prod.
 - **CORS:** shrink the allow-list in `configure-app.ts` to preview origins you still use. The Phase 19 Android app is still another origin; keep its entry if you built it.
-- **Client IP:** every request now arrives from Nginx. Add `app.set("trust proxy", 1)` in `configureApp`. Without it `req.ip` is the Docker gateway for everyone, and the IP-keyed rate limit (21.9) puts every logged-out user in one bucket.
+- **Client IP:** every request now arrives from Nginx. `configureApp` already trusts one proxy hop in production (21.8); Nginx is now that hop. Without it `req.ip` is the Docker gateway for everyone, and the IP-keyed rate limit (21.9) puts every logged-out user in one bucket.
 
 **Check it works:** DevTools → Application → Cookies: `rt` is `SameSite=Lax`, `Path=/api/auth`, HttpOnly, Secure. A refresh keeps you signed in. The API log shows your real IP
 

@@ -207,7 +207,7 @@ user. "Not yours" and "not there" must be indistinguishable.
 
 | Id     | Requirement                                                             | Passes when                                       |
 | ------ | ----------------------------------------------------------------------- | ------------------------------------------------- |
-| FR-9.1 | The app installs to the home screen and opens without a browser bar.    | Lighthouse reports it as installable              |
+| FR-9.1 | The app installs to the home screen and opens without a browser bar.    | Chrome DevTools → Application → Manifest shows no installability errors |
 | FR-9.2 | The app opens and shows last known balances with no network.            | Aeroplane mode, cold start, still usable          |
 | FR-9.3 | A transaction can be recorded offline and syncs later, exactly once.    | Three offline entries post once each on reconnect |
 | FR-9.4 | Unsent entries are always visible as pending, never shown as confirmed. | The header names the number waiting               |

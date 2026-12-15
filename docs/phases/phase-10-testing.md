@@ -8,7 +8,7 @@ You already have tests. This phase makes them a real safety net: enough coverage
 
 **Implements:** NFR-4
 
-**Tools introduced:** React Testing Library, Playwright, coverage thresholds
+**Tools introduced:** React Testing Library, coverage thresholds (Playwright and Testcontainers came in Feature 04)
 
 ---
 
@@ -38,13 +38,20 @@ You already have tests. This phase makes them a real safety net: enough coverage
 
 **Learn this:** 100% coverage means every line ran, not that every case is handled. Write the _cases_ — zero, negative, rounding, the largest realistic amount — and coverage follows.
 
-**File:** `packages/shared/vitest.config.ts`
+Coverage needs its own package, matching your Vitest version. Without it, `--coverage` stops with "Cannot find dependency '@vitest/coverage-v8'". `enabled: true` makes plain `pnpm test` (and so CI) measure coverage and fail below the threshold.
+
+```bash
+pnpm --filter @ledger/shared add -D @vitest/coverage-v8
+```
+
+**File:** `packages/shared/vitest.config.ts` — replace the `coverage` line from 5.1
 
 ```ts
 coverage: {
+  enabled: true,
   include: ["src/domain/**"],
   thresholds: { lines: 100, functions: 100, branches: 100 },
-}
+},
 ```
 
 Cases that must exist:
@@ -53,12 +60,13 @@ Cases that must exist:
 money      0, negative, 0.1 + 0.2, rounding at .005, largest safe amount
 ledger     balanced 2 legs, balanced 3 legs with fee, unbalanced,
            1 leg, duplicate account, empty legs
-balance    empty entries, mixed types, liability negative, asOf boundary
+balance    empty entries, mixed types, liability negative,
+           a cash withdrawal is not spending (BR-5)
 period     start day 1, start day 7 before/after, 31st in February,
            DST-free Dhaka, day boundary at 23:59 local
 ```
 
-**Check it works:** `pnpm --filter @ledger/shared test --coverage` shows 100% for `src/domain/**` and the build fails if it drops
+**Check it works:** `pnpm --filter @ledger/shared test` prints a coverage table with 100% for `src/domain/**`. Comment out one test — the command exits with "does not meet global threshold"
 
 ---
 
@@ -66,20 +74,7 @@ period     start day 1, start day 7 before/after, 31st in February,
 
 **Why:** This is where your SQL either works or does not. A mocked database would happily agree with a broken query.
 
-**Learn this:** Start the container once per test file, not per test. Between tests, `TRUNCATE ... RESTART IDENTITY CASCADE` is far faster than re-running migrations.
-
-**File:** `apps/api/tests/helpers/db.ts`
-
-```ts
-export async function resetDb() {
-  await sql`
-    TRUNCATE ledger_entry, transaction, account, refresh_token, users
-    RESTART IDENTITY CASCADE
-  `.execute(db);
-}
-
-beforeEach(resetDb);
-```
+**Learn this:** The setup already exists from F04.4.4: `tests/globalSetup.ts` starts one container per test run and migrates it, and `tests/setup.ts` points `DATABASE_URL` at it. Do not add a `TRUNCATE` between tests. Vitest runs test files in parallel against that one database, so a truncate in one file deletes rows another file is using. Instead, every test makes its own users with `registerUser()` (`tests/helpers.ts`), and BR-7 scoping keeps their rows apart.
 
 What to cover:
 
@@ -89,11 +84,12 @@ transactionRepo   create writes N legs atomically
                   list paginates with no repeats or gaps
                   list filters by date, account, category
 accountRepo       balance sums correctly
-                  balance asOf excludes later rows
                   duplicate name is rejected
 reportRepo        spendByCategory ignores transfers      <- BR-5
                   incomeBySource flips the sign
 ```
+
+Use the method names your features actually gave these repositories (Features 01–07).
 
 **Check it works:** Break one filter in a query and exactly one test fails, naming the right thing
 
@@ -124,13 +120,40 @@ Every route needs four tests:
 
 **Learn this:** React Testing Library tests what a user does — type, click, read — not component internals. If a test knows about state variables, it will break on every refactor for no reason.
 
+The web app has no test runner yet. Vitest reads the `test` key in `vite.config.ts`; `jsdom` gives it a fake browser page. The setup file loads your translations (Feature 04 F04.5.1), so labels read "Amount" and not `transaction.amount`, and clears the page after each test.
+
 ```bash
-pnpm --filter @ledger/web add -D @testing-library/react @testing-library/user-event jsdom
+pnpm --filter @ledger/web add -D vitest jsdom @testing-library/react @testing-library/dom @testing-library/user-event
+npm pkg set scripts.test="vitest run" --prefix apps/web
 ```
 
-**File:** `apps/web/src/features/transactions/AddTransaction.test.tsx`
+**File:** `apps/web/vite.config.ts` — import `defineConfig` from `"vitest/config"` instead of `"vite"`, then add
+
+```ts
+  test: {
+    environment: "jsdom",
+    include: ["src/**/*.test.tsx"],
+    setupFiles: ["./src/test-setup.ts"],
+  },
+```
+
+**File:** `apps/web/src/test-setup.ts`
+
+```ts
+import { afterEach } from "vitest";
+import { cleanup } from "@testing-library/react";
+import "./i18n";
+
+afterEach(cleanup);
+```
+
+**File:** `AddTransaction.test.tsx`, next to the add-transaction screen from Feature 02. Adapt the props and labels to that screen; if it calls the API through a React Query hook, wrap it in a `QueryClientProvider` in the test.
 
 ```tsx
+import { it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
 it("builds two balanced legs from a simple expense", async () => {
   const user = userEvent.setup();
   const onSubmit = vi.fn();
@@ -146,42 +169,43 @@ it("builds two balanced legs from a simple expense", async () => {
 });
 ```
 
-**Check it works:** The test passes without knowing anything about how the component stores state
+**Check it works:** `pnpm --filter @ledger/web test` passes, and the test knows nothing about how the component stores state
 
 ---
 
-## 10.6 Write one end-to-end test
+## 10.6 Make sure one end-to-end test covers the money path
 
 **Why:** Everything can pass in isolation while the real app is broken — a CORS header, a cookie flag, a build setting. One real browser test catches that whole class of problem.
 
-**Learn this:** End-to-end tests are slow and go stale easily. Write one that covers the money path, and resist writing twenty.
+**Learn this:** End-to-end tests are slow and go stale easily. Playwright is already set up (F04.7: `playwright.config.ts`, the `e2e/` folder), and each feature added one test in its step 7. Check that one of them covers the money path. If none does, add this one, and resist writing twenty.
 
-```bash
-pnpm add -Dw @playwright/test
-pnpm exec playwright install chromium
-```
-
-**File:** `e2e/money.spec.ts`
+**File:** `e2e/money.spec.ts` — only if no feature test covers this path. Use the labels and button names your screens really show.
 
 ```ts
+import { test, expect } from "@playwright/test";
+
 test("register, log an expense, see the balance change", async ({ page }) => {
   await page.goto("/register");
-  await page.fill('[name="email"]', `t${Date.now()}@x.com`);
-  await page.fill('[name="password"]', "correct-horse-battery");
-  await page.click('button[type="submit"]');
+  await page.getByLabel("Email").fill(`e2e-${Date.now()}@example.com`);
+  await page.getByLabel("Password", { exact: true }).fill("correct horse battery staple");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/"); // wait for the session before navigating
 
+  await page.goto("/accounts"); // your accounts screen from Feature 01
   await expect(page.getByText("Cash in pocket")).toBeVisible();
 
-  await page.click('role=button[name="Add"]');
-  await page.fill('[name="amount"]', "250");
-  await page.click('role=button[name="Food"]');
-  await page.click('role=button[name="Save"]');
+  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByLabel("Amount").fill("250");
+  await page.getByRole("button", { name: "Food" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
 
-  await expect(page.getByTestId("balance-cash")).toHaveText("-৳250.00");
+  await page.goto("/accounts");
+  // a regex, because the currency sign depends on the locale ("-BDT 250.00" or "-৳250.00")
+  await expect(page.getByText(/-\s?(BDT|৳)\s?250\.00/)).toBeVisible();
 });
 ```
 
-**Check it works:** `pnpm exec playwright test` passes against your locally running stack
+**Check it works:** With `docker compose up -d` and `pnpm --filter @ledger/api migrate` done, `pnpm exec playwright test` passes
 
 **Read:** https://playwright.dev/docs/intro
 
@@ -191,21 +215,26 @@ test("register, log an expense, see the balance change", async ({ page }) => {
 
 **Why:** A coverage number nobody enforces drifts down every week. A threshold that fails the build does not.
 
-**Learn this:** Set thresholds at what you have today, not at an aspiration. A threshold that always fails gets disabled within a week, and then you have nothing.
+**Learn this:** Set thresholds at what you have today, not at an aspiration. A threshold that always fails gets disabled within a week, and then you have nothing. Run the coverage once, read the `% Lines` total, and set the threshold just below it.
 
-**File:** `apps/api/vitest.config.ts`
+```bash
+pnpm --filter @ledger/api add -D @vitest/coverage-v8
+```
+
+**File:** `apps/api/vitest.config.ts` — add inside `test`, next to `globalSetup` from F04.4.4
 
 ```ts
 coverage: {
+  enabled: true,
   provider: "v8",
   include: ["src/**/*.ts"],
   exclude: ["src/**/*.test.ts", "src/db/seed.ts", "src/server.ts"],
   thresholds: {
-    lines: 80, // the domain's 100% lives in packages/shared (10.2)
+    lines: 80, // your number from the first run; the domain's 100% lives in packages/shared (10.2)
   },
-}
+},
 ```
 
-**Check it works:** Delete a domain test and the build fails with a clear coverage error
+**Check it works:** `pnpm --filter @ledger/api test` prints a coverage table. Skip one route's tests with `describe.skip` — the command fails with a clear coverage error
 
-**Next:** Phase 12 runs this whole suite on every pull request, so nothing merges red.
+**Next:** CI has run `pnpm test` since 5.1, so these thresholds now block a red merge. Phase 12 moves the tests to their own CI job.

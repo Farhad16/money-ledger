@@ -8,6 +8,9 @@ The features that turn a correct ledger into something that tells you things. Bu
 
 **Tools introduced:** matching algorithms, reconciliation, forecasting, multi-tenancy
 
+> **Order.** This phase now comes after Feature 12 (yearly planning, pots, schedules — the old
+> Phase 20). Some steps here were already built by features; each says so.
+
 ---
 
 ## 17.1 Transfer matching
@@ -41,6 +44,10 @@ export function score(a: Txn, b: Txn): number {
 
 ## 17.2 Fee legs
 
+> **Already built in Feature 02** (FR-2.3: a transfer with an optional fee leg). Here, only use
+> it when 17.1 merges two SMS into one transfer: the difference between the amounts becomes the
+> fee leg.
+
 **Why:** A cash-out fee is real spending, and it is the only part of a transfer that is.
 
 **Learn this:** Three legs — source down by the total, destination up by the amount, fee expense up by the difference. The legs still sum to zero, so nothing about the ledger changes, only the shape of one transaction.
@@ -60,6 +67,9 @@ Fees (expense)    +18.50      the only part that is spending
 ---
 
 ## 17.3 Reconciliation and cash counting
+
+> **Already built in Feature 08** (Count your cash, FR-6.1–6.4). Skip this step; it stays as
+> the source material Feature 08 was written from.
 
 **Why:** FR-6. Cash spending is invisible. This is how the ledger stays honest about what it does not know.
 
@@ -100,7 +110,11 @@ async function count(userId: string, accountId: string, countedMinor: number) {
 
 **Learn this:** A goal is a thin layer over an account you already have. Do not build a separate savings system — the balance is already correct, you are only adding a target and a date.
 
-**File:** `apps/api/migrations/012_savings_goal.ts`
+**Already started:** step 20.1 (Feature 12) created `savings_goal` for the emergency fund, and
+the monthly plan's **fund** lines (FR-13.2, FR-13.12) already show money building up toward a
+target. The table already has `target_date`, so this step needs **no migration**: it adds only
+the derived numbers below to `GET /goals`. A goal points at a pot account or at a fund line
+(`plan_line_id`) — never a second copy of the same money.
 
 ```
 savings_goal(id, user_id, account_id, name, target_minor, target_date)
@@ -113,7 +127,7 @@ savings_goal(id, user_id, account_id, name, target_minor, target_date)
 
 **Check it works:** A goal shows progress, the monthly amount needed, and whether you are ahead or behind
 
-**Later:** Phase 20 builds on this — pots (FR-11.1) give a goal its own account, and the emergency fund (FR-11.6) is a goal whose target follows your spending.
+**Earlier:** Feature 12 (the old Phase 20) built pots (FR-11.1), which give a goal its own account, and the emergency fund (FR-11.6), a goal whose target follows your spending.
 
 ---
 
@@ -138,7 +152,7 @@ for each signature with 3 or more occurrences:
 
 **Check it works:** Your internet bill is detected after three months without you telling the app anything
 
-**Later:** Phase 20 lets you turn a detected series into a schedule with one tap (FR-12.4).
+**Now add FR-12.4:** schedules exist since Feature 12, so turn a detected series into a schedule with one tap here. Step 20.9 describes `scheduleFromSeries`; it posts to `POST /schedules`.
 
 ---
 

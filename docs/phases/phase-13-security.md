@@ -16,7 +16,7 @@ You already did the important one in Feature 04 — user scoping. This phase clo
 
 **Learn this:** The important ones — `Content-Security-Policy` controls what the browser may load, `Strict-Transport-Security` forces HTTPS for future visits, `X-Content-Type-Options` stops the browser guessing file types. An API serving only JSON can have a very strict CSP.
 
-**File:** `apps/api/src/app.ts`
+**File:** `apps/api/src/app.ts` — replace `app.use(helmet())` from step 3.7
 
 ```ts
 app.use(
@@ -47,16 +47,28 @@ curl -I https://<your-app>.fly.dev/health
 
 **Learn this:** `origin: "*"` and `credentials: true` cannot be combined — browsers refuse it. If you ever feel tempted to reflect the request's origin back, that is the same hole with extra steps.
 
-**File:** `apps/api/src/app.ts`
+Cloudflare Pages gives every preview its own address, `https://<id>.<project>.pages.dev`, so one exact origin cannot cover them. Only staging (step 15.2) sets `PREVIEW_ORIGIN_SUFFIX`; production leaves it unset and accepts `WEB_ORIGIN` only.
+
+**File:** `apps/api/src/config.ts` — add to the schema, and a commented line to `.env.example`
 
 ```ts
-const allowed = new Set([config.WEB_ORIGIN, config.PREVIEW_ORIGIN].filter(Boolean));
+  // staging only, e.g. ".money-ledger.pages.dev": allows every Pages preview
+  PREVIEW_ORIGIN_SUFFIX: z.string().startsWith(".").optional(),
+```
+
+**File:** `apps/api/src/app.ts` — replace the `cors(...)` line from step 3.7
+
+```ts
+const isPreview = (origin: string) =>
+  config.PREVIEW_ORIGIN_SUFFIX !== undefined &&
+  origin.startsWith("https://") &&
+  origin.endsWith(config.PREVIEW_ORIGIN_SUFFIX);
 
 app.use(
   cors({
     origin: (origin, cb) => {
       // no origin = curl, Bruno, server-to-server: allow
-      if (!origin || allowed.has(origin)) return cb(null, true);
+      if (!origin || origin === config.WEB_ORIGIN || isPreview(origin)) return cb(null, true);
       cb(new AppError(403, "forbidden", "Origin not allowed"));
     },
     credentials: true,
@@ -75,21 +87,45 @@ app.use(
 
 **Learn this:** Two tiers — a generous global limit only a bot would hit, and tight limits on expensive or sensitive routes. Key the limit by user id when authenticated, by IP when not, otherwise everyone behind one office IP shares a bucket.
 
+- `req.userId` exists only after `requireAuth` runs, so mount the limiters **after** it. Mounted before, every request falls back to the IP.
+- `ipKeyGenerator` takes the IP string, not the request. It groups an IPv6 range into one key, so one machine cannot dodge the limit by changing its address.
+- The `handler` is the same one as the login limiter (F04.4.9). Without it a 429 is plain text, not your error shape.
+
 **File:** `apps/api/src/middleware/limits.ts`
 
 ```ts
-export const globalLimiter = rateLimit({
-  windowMs: 60_000,
-  limit: 120,
-  keyGenerator: (req) => req.userId ?? ipKeyGenerator(req),
-  standardHeaders: "draft-7",
-});
+import { rateLimit, ipKeyGenerator, type Options } from "express-rate-limit";
+import { AppError } from "../errors.js";
 
-export const writeLimiter = rateLimit({ windowMs: 60_000, limit: 30 });
-export const reportLimiter = rateLimit({ windowMs: 60_000, limit: 20 });
+const handler: Options["handler"] = (req, _res, next) => {
+  const resetAt = req.rateLimit?.resetTime?.getTime() ?? Date.now() + 60_000;
+  const retryAfterSeconds = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
+  next(new AppError(429, "rate_limited", "Too many requests", { retryAfterSeconds }));
+};
+
+const perUser = {
+  windowMs: 60_000,
+  keyGenerator: (req) => req.userId ?? ipKeyGenerator(req.ip ?? ""),
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  handler,
+} satisfies Partial<Options>;
+
+export const globalLimiter = rateLimit({ ...perUser, limit: 120 });
+export const writeLimiter = rateLimit({ ...perUser, limit: 30 });
+export const reportLimiter = rateLimit({ ...perUser, limit: 20 });
 ```
 
-**Check it works:** A loop of 200 requests in a minute starts getting 429 with your error shape
+**File:** `apps/api/src/app.ts` — add `globalLimiter` right after `requireAuth` on every protected mount
+
+```ts
+app.use("/me", requireAuth, globalLimiter, meRoutes);
+// the same for each route group from Features 01–09
+```
+
+Put `writeLimiter` on the POST, PATCH and DELETE routes, and `reportLimiter` on the report routes from Feature 07, in the route files.
+
+**Check it works:** A loop of 200 authenticated requests in a minute starts getting 429 with `error.code = "rate_limited"`
 
 ---
 
@@ -99,7 +135,7 @@ export const reportLimiter = rateLimit({ windowMs: 60_000, limit: 20 });
 
 **Learn this:** Every input needs a ceiling — body size, array length, string length, page size. Zod already caps strings and arrays if you told it to. Go back and check that you did.
 
-**File:** `apps/api/src/app.ts` and the schemas
+**File:** `apps/api/src/app.ts` (already there since step 3.2) and the schemas in `packages/shared`
 
 ```ts
 app.use(express.json({ limit: "100kb" }));
@@ -168,10 +204,11 @@ updates:
 
 **Learn this:** Redact at the logger, not at each call site. If you rely on remembering to redact, you will forget exactly once — and once is enough.
 
-**File:** `apps/api/src/logger.ts`
+**File:** `apps/api/src/logger.ts` — replace only the `redact` option (F04.4.1). Keep `level` and `transport` as they are
 
 ```ts
 export const logger = pino({
+  // level, transport: unchanged
   redact: {
     paths: [
       "req.headers.authorization",
@@ -189,8 +226,8 @@ export const logger = pino({
 ```
 
 ```bash
-# prove it:
-docker compose logs api | grep -iE "password|bearer |authorization" | head
+# prove it, against the production stack from Phase 11 (the dev compose file has no api):
+docker compose -f docker-compose.prod.yml logs api | grep -iE "password|bearer |authorization" | head
 ```
 
 **Check it works:** Log in while watching the logs — no password, no token, no cookie appears anywhere
@@ -206,17 +243,18 @@ docker compose logs api | grep -iE "password|bearer |authorization" | head
 **File:** `docs/SECURITY.md`
 
 ```
-A01 Broken access control    BR-7 user scoping + the 404-not-403 test    (7.6, 7.7)
-A02 Cryptographic failures   argon2id, HTTPS only, httpOnly Secure       (F04.4.5, F04.4.8)
+A01 Broken access control    BR-7 user scoping + the 404-not-403 test    (F04.4.10, F04.4.11)
+A02 Cryptographic failures   argon2id, HTTPS only, httpOnly Secure       (F04.4.5, F04.4.9)
 A03 Injection                Kysely parameterises everything; no raw
                              string SQL anywhere                          (4.3)
 A04 Insecure design          append-only ledger, reversals not edits      (BR-4)
-A05 Misconfiguration         helmet, strict CORS, no stack traces in prod (13.1)
+A05 Misconfiguration         helmet, strict CORS, no stack traces in prod (13.1, 13.2, 3.5)
 A06 Vulnerable components    Dependabot + pnpm audit in CI                (13.6)
-A07 Auth failures            rate limits, refresh rotation, short tokens  (F04.4.8, F04.4.9)
+A07 Auth failures            rate limits, refresh rotation, short tokens  (F04.4.7–F04.4.9)
 A08 Data integrity           lockfile committed, CI builds the image      (12.4)
 A09 Logging failures         structured logs, redaction, Sentry           (13.7, 14.3)
-A10 SSRF                     the API makes no outbound requests at all
+A10 SSRF                     outbound calls only to fixed hosts (Sentry,
+                             email, storage); never to a user-given URL
 ```
 
 **Check it works:** Every line has either a step number or a written reason why it does not apply here

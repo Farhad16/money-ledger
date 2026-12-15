@@ -48,7 +48,7 @@ and tests on simple data first, and give you a working app sooner. Until Feature
 request belongs to one fixed dev user:
 
 ```ts
-// apps/api/src/http/middleware/devUser.ts — Features 01–03 only; Feature 04 replaces it with requireAuth
+// apps/api/src/middleware/devUser.ts — Features 01–03 only; Feature 04 replaces it with requireAuth
 export const devUser: RequestHandler = (req, _res, next) => {
   if (config.NODE_ENV === "production") throw new AppError(401, "unauthenticated", "Log in first");
   req.userId = config.DEV_USER_ID; // the seeded test user (step 4.9)

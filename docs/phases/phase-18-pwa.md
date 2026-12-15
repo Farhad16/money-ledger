@@ -6,7 +6,10 @@ Turn the web app into something that installs on your home screen, opens without
 
 **Done when:** You log an expense on the bus with no internet, the app accepts it, and it appears on your laptop the moment you get signal back.
 
-**Implements:** NFR-7
+**Implements:** FR-9.1 – FR-9.4, NFR-7
+
+> **Built as Feature 11** (`docs/features/README.md`), after Feature 10. This phase is its
+> source material: write `docs/features/11-*.md` from it, then build from that.
 
 **Tools introduced:** vite-plugin-pwa, Workbox, Dexie (IndexedDB), outbox sync
 
@@ -72,13 +75,21 @@ export const createTransactionSchema = z.object({
 });
 ```
 
-**File:** `apps/api/src/services/transactionService.ts`
+**File:** `apps/api/src/services/transactionService.ts` (Feature 02's `create`)
 
 ```ts
 // an id the server has already seen is not an error: return what exists
-const existing = input.id ? await txRepo.byId(userId, input.id) : undefined;
+const existing = input.id ? await transactionRepo.byId(userId, input.id) : undefined;
 
 if (existing) return existing; // idempotent create, safe to retry forever
+```
+
+Two copies of the same create can arrive at once, so both see "not there". The primary key
+on `transaction.id` lets only one insert win: catch the loser's unique violation (`23505`)
+and return `transactionRepo.byId(userId, input.id)`.
+
+```bash
+pnpm --filter @ledger/web add uuid   # v7 ids for 18.7: import { v7 as uuidv7 } from "uuid"
 ```
 
 **Check it works:** Posting the same body with the same id twice returns the same transaction and creates one row
@@ -135,15 +146,21 @@ VitePWA({
 
 **File:** `apps/web/vite.config.ts` (inside VitePWA)
 
+The API lives at `VITE_API_URL` — another origin until Phase 22, so its paths do not start
+with `/api/`. Workbox copies `urlPattern` into the service worker as text, so a function cannot
+read a variable from this file. Build a RegExp from the URL instead: make the config a function,
+`defineConfig(({ mode }) => { const { VITE_API_URL } = loadEnv(mode, process.cwd()); … })`.
+
 ```ts
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 workbox: {
   globPatterns: ["**/*.{js,css,html,woff2,png,svg}"],   // the shell: precached
   navigateFallback: "/index.html",
   runtimeCaching: [
     {
-      // reads: fresh if possible, cached if not
-      urlPattern: ({ url, request }) =>
-        url.pathname.startsWith("/api/") && request.method === "GET",
+      // reads: fresh if possible, cached if not. Only GET: Workbox's default method
+      urlPattern: new RegExp(escape(VITE_API_URL) + "/"), // also matches "/api/" after Phase 22
       handler: "NetworkFirst",
       options: {
         cacheName: "api-reads",
@@ -157,6 +174,10 @@ workbox: {
 // writes are NOT listed here on purpose.
 // A cached POST would be a lost transaction. They go to the outbox (18.7).
 ```
+
+Offline, `restoreSession()` (F04.5.2) cannot reach `/auth/refresh`, so `RequireAuth` shows
+"Can't reach the server" instead of the app. For FR-9.2, let the `unreachable` state render the
+app from cached data, with the offline header from 18.9, and retry the refresh when back online.
 
 **Check it works:** Load the app, go offline, reload — the app still opens and shows your last known balances
 
@@ -246,7 +267,7 @@ export async function postTransaction(input: CreateTransaction) {
 
 **Why:** The outbox is useless without something that drains it — at the right times, without hammering a dead network.
 
-**Learn this:** Three rules. Send **in order**, because a transaction may reference an account created a minute earlier. **Back off** on failure instead of retrying in a tight loop. Treat a **4xx as permanent** — retrying a rejected body forever just burns battery.
+**Learn this:** Three rules. Send **in order**, because a transaction may reference an account created a minute earlier. **Back off** on failure instead of retrying in a tight loop. Treat a **4xx as permanent** — retrying a rejected body forever just burns battery. Two 4xx are not about the body: **401** means the session ended (log in, and the queue sends), and **429** means wait. Dropping those would lose real entries.
 
 **File:** `apps/web/src/offline/sync.ts`
 
@@ -266,7 +287,8 @@ export async function sync() {
         await local.outbox.delete(item.id);
         await local.transactions.update(item.id, { syncState: "synced" });
       } catch (e) {
-        if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+        // 401 (logged out) and 429 (slow down) are not the body's fault: keep the entry
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429) {
           // the server will never accept this: stop retrying, tell the user
           await local.transactions.update(item.id, { syncState: "rejected", error: e.message });
           await local.outbox.delete(item.id);
@@ -322,24 +344,29 @@ but says "includes 3 unsent" underneath. Never hide it.
 
 **File:** `apps/web/src/offline/updates.ts`
 
-```ts
-import { useRegisterSW } from "virtual:pwa-register/react";
+```tsx
+import { useRegisterSW } from "virtual:pwa-register/react"; // types: add "vite-plugin-pwa/react" to tsconfig "types"
 
-const { needRefresh, updateServiceWorker } = useRegisterSW();
+// a hook, so it lives inside a component rendered once in the Shell
+export function UpdateBar() {
+  const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW();
 
-// show a small bar, never an automatic reload:
-//   "A new version is ready"   [ Update ]
-//
-// and guard it:
-async function safeUpdate() {
-  const waiting = await local.outbox.count();
-  if (waiting > 0) {
-    await sync(); // send everything first
-    if ((await local.outbox.count()) > 0) return; // still stuck: do not reload
+  // guard it:
+  async function safeUpdate() {
+    const waiting = await local.outbox.count();
+    if (waiting > 0) {
+      await sync(); // send everything first
+      if ((await local.outbox.count()) > 0) return; // still stuck: do not reload
+    }
+    await updateServiceWorker(true);
   }
-  updateServiceWorker(true);
+
+  // a small bar, never an automatic reload:  "A new version is ready"  [ Update ]
+  return needRefresh ? <UpdateNotice onUpdate={safeUpdate} /> : null;
 }
 ```
+
+Name the file `updates.tsx`, since it now holds JSX.
 
 **Check it works:** Deploy a change — the running app offers an update instead of silently staying old or reloading under you
 
@@ -446,9 +473,12 @@ Then the nasty one:
 
 ```bash
 pnpm --filter @ledger/web build && pnpm --filter @ledger/web preview
-# then run Lighthouse in Chrome DevTools, Progressive Web App category
+# then Chrome DevTools → Application → Manifest → "Installability": no errors
 ```
 
-**Check it works:** The whole script passes on a real phone, and Lighthouse reports the app as installable
+Lighthouse dropped its Progressive Web App category in version 12 (2024), so it no longer
+reports "installable". DevTools' Manifest panel is the check now.
+
+**Check it works:** The whole script passes on a real phone, and DevTools reports the app as installable
 
 **Next:** Only after this passes is Phase 19 worth considering.

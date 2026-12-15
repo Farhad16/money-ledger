@@ -161,7 +161,7 @@ of a pipeline you already built and tested.
 ### The seam
 
 ```ts
-// apps/api/migrations/010_raw_message.ts
+// apps/api/migrations/NNN_raw_message.ts  (NNN = the next free number)
 
 .addColumn("source", "text", c => c.notNull().defaultTo("sms"))
 // 'sms' | 'telegram' | 'csv' | 'manual'
