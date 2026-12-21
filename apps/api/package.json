@@ -1,8 +1,0 @@
-{
-  "name": "@ledger/api",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@ledger/shared": "workspace:*"
-  }
-}
