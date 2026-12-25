@@ -6,3 +6,4 @@ export type AccountType =
   | "income"
   | "expense"
   | "equity";
+const unused = 1;
